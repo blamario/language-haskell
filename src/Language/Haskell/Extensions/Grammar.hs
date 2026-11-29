@@ -451,16 +451,16 @@ initialOverlay self super = super{
 identifierSyntaxMixin :: ExtensionOverlay l g t
 identifierSyntaxMixin self super = super{
    report= super.report{
-      variableIdentifier = token (Abstract.name . Text.pack . toString mempty <$> variableLexeme),
-      constructorIdentifier = token (Abstract.name . Text.pack . toString mempty <$> constructorLexeme),
-      variableSymbol = token (Abstract.name . Text.pack . toString mempty <$> Report.variableSymbolLexeme),
-      constructorSymbol = token (Abstract.name . Text.pack . toString mempty <$> Report.constructorSymbolLexeme)}}
+      variableIdentifier = token (Abstract.name . Textual.toText mempty <$> variableLexeme),
+      constructorIdentifier = token (Abstract.name . Textual.toText mempty <$> constructorLexeme),
+      variableSymbol = token (Abstract.name . Textual.toText mempty <$> Report.variableSymbolLexeme),
+      constructorSymbol = token (Abstract.name . Textual.toText mempty <$> Report.constructorSymbolLexeme)}}
 
 overloadedLabelsMixin :: Abstract.ExtendedHaskell l => ExtensionOverlay l g t
 overloadedLabelsMixin self super = super{
    report= super.report{
       bareExpression = super.report.bareExpression
-                       <|> Abstract.overloadedLabel . Text.pack . toString mempty
+                       <|> Abstract.overloadedLabel . Textual.toText mempty
                            <$> token (string "#" *> variableLexeme),
       variableSymbol = notFollowedBy (string "#" *> variableLexeme) *> super.report.variableSymbol}}
 
@@ -593,7 +593,7 @@ extendedLiteralsMixin self super = super{
 multilineStringsMixin :: ExtensionOverlay l g t
 multilineStringsMixin self super = super{
    report = super.report{
-      stringLexeme = Text.pack . toString mempty <$> (edge *> (normalize . Textual.toText mempty <$> content) <* edge)
+      stringLexeme = edge *> (normalize . Textual.toText mempty <$> content) <* edge
                      <<|> super.report.stringLexeme}}
    where content = concatMany (takeCharsWhile1 (\c-> c /= '"' && c /= '\\')
                                <|> notFollowedBy edge *> string "\""
@@ -623,9 +623,9 @@ magicHashMixin self super =
       isNumChar c = Char.isHexDigit c || c `elem` ("eE.bBoOxX_" :: String)
   in super{report= super.report{
         variableIdentifier =
-           token (Abstract.name . Text.pack . toString mempty <$> (variableLexeme <> concatAll (string "#"))),
+           token (Abstract.name . Textual.toText mempty <$> (variableLexeme <> concatAll (string "#"))),
         constructorIdentifier =
-           token (Abstract.name . Text.pack . toString mempty <$> (constructorLexeme <> concatAll (string "#"))),
+           token (Abstract.name . Textual.toText mempty <$> (constructorLexeme <> concatAll (string "#"))),
         literalLexeme = super.report.literalLexeme
                         <**> (Abstract.hashLiteral . Abstract.hashLiteral <$ string "##"
                               <<|> Abstract.hashLiteral <$ string "#"
