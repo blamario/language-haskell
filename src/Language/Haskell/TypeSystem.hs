@@ -1196,11 +1196,19 @@ instance (Abstract.Haskell l,
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
           Abstract.QualifiedName l ~ AST.QualifiedName l,
-          Abstract.Expression l ~ AST.Expression l) =>
+          Abstract.Expression l ~ AST.Expression l,
+          Abstract.Context l ~ AST.Context l,
+          Abstract.Type l ~ AST.Type l,
+          Abstract.TypeVarBinding l ~ AST.TypeVarBinding l,
+          ConstraintCollection con,
+          Constraints.Language con ~ l) =>
          AG.At (TypeCheck l pos s con) (AST.FieldBinding l l) where
   attribution TypeCheck{} (_, AST.FieldBinding name _) (AG.Inherited env, AST.FieldBinding _ (AG.Synthesized valSyn)) =
     (AG.Synthesized $ valSyn <&> \(t, con)-> (name, t, con),
      AST.FieldBinding name $ AG.Inherited env)
+  attribution TypeCheck{} (i, AST.PunnedFieldBinding sup name) (AG.Inherited env, _) =
+    (AG.Synthesized $ placeError i $ valueReferenceAttribution env name <&> \(t, con)-> (name, t, con),
+     AST.PunnedFieldBinding sup name)
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,

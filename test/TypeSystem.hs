@@ -123,6 +123,7 @@ expressionTests infer = [
       expression infer "(MkPair {left = True}).leftish" typeError,
       brokenExpression "the checker can tell a field from a function only once it knows the record type"
          infer "\\p -> p {leftish = True}" typeError,
+      expression infer "let left = True in MkPair {left}" "Pair",
       -- the head of an update has to be the record, and the head of a construction its constructor
       expression infer "'c' {left = True}" typeError,
       expression infer "Just {left = True}" typeError,
