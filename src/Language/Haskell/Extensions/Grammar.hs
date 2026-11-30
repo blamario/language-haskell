@@ -13,7 +13,7 @@
 
 module Language.Haskell.Extensions.Grammar (
   ExtendedGrammar(..), GrammarExtensions(..), ExtensionOverlay,
-  extendedGrammar, extensionMixins, languagePragmas, overlayedGrammar, parseModule,
+  extendedGrammar, extendedModuleParser, extensionMixins, languagePragmas, overlayedGrammar, parseModule,
   identifierTail, isNameTailChar,
   NodeWrap, SpaceMonoid(..))
 where
@@ -274,8 +274,7 @@ parseModule extensions source = case moduleExtensions of
       | let (contradictions, extensionMap) = partitionContradictory (Set.fromList extensions') ->
         if Set.null contradictions then
            (if List.null extensions' then id else fmap $ fmap $ rewrap $ Abstract.withLanguagePragma extensions')
-           $ parseResults $ (.report.haskellModule)
-           $ parseComplete (extendedGrammar $ positiveKeys $ withImplications $ extensionMap <> extensions) source
+           $ extendedModuleParser (positiveKeys $ withImplications $ extensionMap <> extensions) source
         else Left mempty{errorAlternatives= ["Contradictory extension switches " <> show (toList contradictions)]}
    Right extensionses -> error ("Ambiguous extensions: " <> show extensionses)
    where moduleExtensions =
@@ -295,11 +294,43 @@ extendedGrammar :: forall l t.
                     Ord t, Show t, OutlineMonoid t, SpaceMonoid t,
                     Abstract.DeeplyFoldable (Serialization (Down Int) t) l)
                  => Set Extension -> Grammar (ExtendedGrammar l t (NodeWrap t)) (ParserT ((,) [[Lexeme t]])) t
-extendedGrammar extensions = memoize extendWith mixinKeys
-   where mixinKeys :: [Set Extension]
-         mixinKeys =  filter (all (`Set.member` extensions)) $ toList $ Map.keysSet $ extensionMixins @l @_ @t
-         extendWith :: [Set Extension] -> Grammar (ExtendedGrammar l t (NodeWrap t)) (ParserT ((,) [[Lexeme t]])) t
-         extendWith = overlayedGrammar . map snd . List.sortOn fst . fold . map (extensionMixins Map.!)
+extendedGrammar = memoizedGrammar . mixinKeys
+  where mixinKeys :: Set Extension -> [Set Extension]
+        mixinKeys extensions = filter (all (`Set.member` extensions)) $ toList $ Map.keysSet (extensionMixins @l @_ @t)
+
+-- | The parser of a complete module, for the grammar corresponding to the given set of language extensions. Unlike
+-- @'parseComplete' . 'extendedGrammar'@, it memoizes not only the grammar but also its left-recursion analysis, so
+-- parsing many modules with the same extensions pays once for both.
+extendedModuleParser :: forall l t.
+                        (Abstract.ExtendedHaskell l, LexicalParsing (Parser (ExtendedGrammar l t (NodeWrap t)) t),
+                         Ord t, Show t, OutlineMonoid t, SpaceMonoid t,
+                         Abstract.DeeplyFoldable (Serialization (Down Int) t) l)
+                     => Set Extension -> t
+                     -> ParseResults t [NodeWrap t (Abstract.Module l l (NodeWrap t) (NodeWrap t))]
+extendedModuleParser = memoizedModuleParser . mixinKeys
+  -- the mixinKeys declaration can't seem to be factored out without AllowAmbiguousTypes
+  where mixinKeys :: Set Extension -> [Set Extension]
+        mixinKeys extensions = filter (all (`Set.member` extensions)) $ toList $ Map.keysSet (extensionMixins @l @_ @t)
+
+-- Both memo tables below are bound without any argument of their own, so that they're shared by all the calls at
+-- the same type rather than rebuilt by each one.
+memoizedGrammar :: forall l t.
+                   (Abstract.ExtendedHaskell l, LexicalParsing (Parser (ExtendedGrammar l t (NodeWrap t)) t),
+                    Ord t, Show t, OutlineMonoid t, SpaceMonoid t,
+                    Abstract.DeeplyFoldable (Serialization (Down Int) t) l)
+                => [Set Extension] -> Grammar (ExtendedGrammar l t (NodeWrap t)) (ParserT ((,) [[Lexeme t]])) t
+memoizedGrammar = memoize (overlayedGrammar . map snd . List.sortOn fst . fold . map (extensionMixins Map.!))
+
+memoizedModuleParser :: forall l t.
+                        (Abstract.ExtendedHaskell l, LexicalParsing (Parser (ExtendedGrammar l t (NodeWrap t)) t),
+                         Ord t, Show t, OutlineMonoid t, SpaceMonoid t,
+                         Abstract.DeeplyFoldable (Serialization (Down Int) t) l)
+                     => [Set Extension] -> t
+                     -> ParseResults t [NodeWrap t (Abstract.Module l l (NodeWrap t) (NodeWrap t))]
+memoizedModuleParser = memoize moduleParser
+   where moduleParser keys = \source-> parseResults (parse source).report.haskellModule
+            where parse = parseComplete (memoizedGrammar keys)
+         parseResults = getCompose . fmap snd . getCompose
 
 -- | Construct the Haskell grammar corresponding to the given set of grammar overlays
 overlayedGrammar :: forall g l t.

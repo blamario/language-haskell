@@ -181,7 +181,11 @@ newtype ExtensionSwitch = ExtensionSwitch (Extension, Bool)
                           deriving (Data, Eq, Ord, Show)
 
 instance Memoizable (Set Extension) where
-   memoize f s = memoize (f . setFromBits) [Set.member e s | e <- [minBound .. maxBound]]
+   -- The memo table must be built by @memoize f@ alone: if it depended on the set as well, every lookup would
+   -- rebuild it and memoize nothing.
+   memoize f = memoizedFromBits . toBits
+      where memoizedFromBits = memoize (f . setFromBits)
+            toBits s = [Set.member e s | e <- [minBound .. maxBound]]
 
 setFromBits :: [Bool] -> Set Extension
 setFromBits = Set.fromList . map fst . filter snd . zip [minBound .. maxBound]
