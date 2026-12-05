@@ -866,10 +866,9 @@ type NodeWrap s = Reserializer.Wrapped (Down Int) s
 
 -- | Apply the argument parser and wrap the resulting node.
 wrap :: (Rank2.Apply g, Ord t, TextualMonoid t) => Parser g t a -> Parser g t (NodeWrap t a)
-wrap = (\p-> liftA3 surround getSourcePos p getSourcePos)
-         . tmap store . ((,) (Trailing []) <$>)
+wrap = (surround <$>) . spanned . tmap store . ((,) (Trailing []) <$>)
    where store (wss, (Trailing [], a)) = (mempty, (Trailing (concat wss), a))
-         surround start (ls, val) end = ((start, ls, end), val)
+         surround (start, (ls, val), end) = ((start, ls, end), val)
 
 -- | Rewrap the node with an empty wrap.
 rewrap :: (NodeWrap t a -> b) -> NodeWrap t a -> NodeWrap t b
