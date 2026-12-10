@@ -7,13 +7,14 @@
 -- once a type has been inferred and is handed out to be printed.
 
 module Language.Haskell.TypeSystem.Type (
-  Ty(..), TyConstraint(..), TyVarBinding(..),
+  Ty(..), TyConstraint(..), TyVarBinding(..), Instance(..), InstanceEnvironment,
   -- * Conversion to and from the type syntax
   fromSyntax, toSyntax, contextToSyntax,
   -- * Traversals
-  freeVariables, freeVariableList, substituteTypeVariables, boundVariables) where
+  freeVariables, freeVariableList, substituteTypeVariables, boundVariables, matchType) where
 
 import Control.Applicative (ZipList(ZipList))
+import Control.Monad (foldM)
 import Data.Foldable (toList)
 import Data.Functor.Compose (Compose (Compose, getCompose))
 import Data.Functor.Identity (Identity(Identity, runIdentity))
@@ -56,12 +57,21 @@ data TyConstraint l =
 -- | A type variable bound by a @forall@, with its kind if declared and whether it is inferred
 data TyVarBinding l = TyVarBinding Bool (Abstract.Name l) (Maybe (Ty l))
 
+-- | One instance of a class, with the type and the required context. There's an implicit @forall@ binding all free
+-- variables.
+data Instance l = Instance [TyConstraint l] (Ty l)
+
+-- | The instances of every class in scope, keyed by the class name
+type InstanceEnvironment l = Map (Abstract.QualifiedName l) [Instance l]
+
 deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (Ty l)
 deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (TyConstraint l)
 deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (TyVarBinding l)
 deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l)) => Show (Ty l)
 deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l)) => Show (TyConstraint l)
 deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l)) => Show (TyVarBinding l)
+deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (Instance l)
+deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l)) => Show (Instance l)
 
 -- | Converts the surface type syntax to the type system's type.
 fromSyntax :: (Abstract.Name l ~ AST.Name l, Abstract.QualifiedName l ~ AST.QualifiedName l,
@@ -211,6 +221,36 @@ freeVariableList = \case
 -- | The type variables the given @forall@ bindings bind
 boundVariables :: [TyVarBinding l] -> [Abstract.Name l]
 boundVariables bindings = [name | TyVarBinding _ name _ <- bindings]
+
+-- | Matches the given type pattern against the argument type, returning the bindings of the pattern's type variables
+-- that turn the pattern into the type. The matching is one-way: a variable of the /pattern/ stands for any type, but
+-- a variable of the matched type is matched only by the same variable in the pattern.
+matchType :: (Ord (Abstract.Name l), Eq (Abstract.QualifiedName l))
+          => Ty l -> Ty l -> Maybe (Map (Abstract.Name l) (Ty l))
+matchType = match Map.empty
+  where
+    match bindings pattern t = case (pattern, t) of
+      (TypeVariable name, _) -> case Map.lookup name bindings of
+        Nothing -> Just (Map.insert name t bindings)
+        -- a variable the pattern repeats must stand for the same type throughout
+        Just bound | bound == t -> Just bindings
+                   | otherwise -> Nothing
+      (ConstructorType name, _) | Just name' <- typeConstructorName t, name == name' -> Just bindings
+      (RecordType name _, _) | Just name' <- typeConstructorName t, name == name' -> Just bindings
+      (ApplyType p1 p2, ApplyType t1 t2) -> match bindings p1 t1 >>= \bs-> match bs p2 t2
+      (FunctionType p1 p2, FunctionType t1 t2) -> match bindings p1 t1 >>= \bs-> match bs p2 t2
+      (ListType p1, ListType t1) -> match bindings p1 t1
+      (StrictType p1, StrictType t1) -> match bindings p1 t1
+      (TupleType ps, TupleType ts)
+        | length ps == length ts -> foldM (\bs (p, t')-> match bs p t') bindings (NonEmpty.zip ps ts)
+      (UnitType, UnitType) -> Just bindings
+      (GroundKind, GroundKind) -> Just bindings
+      (FunctionConstructor, FunctionConstructor) -> Just bindings
+      _ -> Nothing
+    -- a record type is nominal, so it is the same type as the plain constructor type of the same name
+    typeConstructorName (ConstructorType name) = Just name
+    typeConstructorName (RecordType name _) = Just name
+    typeConstructorName _ = Nothing
 
 -- | Replaces every /free/ occurrence of a type variable bound by the given map with the type it is bound to, and
 -- then substitutes inside the replacement as well. A variable is never expanded within its own replacement, so a

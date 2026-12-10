@@ -24,7 +24,8 @@ import Data.Text qualified as Text
 import Language.Haskell.Extensions.AST qualified as AST
 import Language.Haskell.Abstract qualified as Abstract
 import Language.Haskell.TypeSystem.Type (
-  Ty(..), TyConstraint(..), freeVariableList, freeVariables, substituteTypeVariables)
+  Instance(Instance), InstanceEnvironment, Ty(..), TyConstraint(..),
+  freeVariableList, freeVariables, matchType, substituteTypeVariables)
 
 -- | Record of functions for handling constraints
 class Monoid con => ConstraintCollection con where
@@ -32,6 +33,8 @@ class Monoid con => ConstraintCollection con where
   type Position con
   display :: con -> String
   fromContext :: [TyConstraint (Language con)] -> con
+  -- | Carries the instances in scope, to be passed to 'simplify' as its global constraints
+  fromInstances :: InstanceEnvironment (Language con) -> con
   toContext :: con -> ([TyConstraint (Language con)], con)
   replaceVar :: AST.Name (Language con) -> AST.Name (Language con) -> con -> con
   filterRelevant :: Set (AST.Name (Language con)) -> con -> con
@@ -40,7 +43,7 @@ class Monoid con => ConstraintCollection con where
   -- | Solves the wanted constraints, relying on the given ones. Returns the constraints left unsolved, the bindings
   -- of type variables to the types unification has determined, and the contradictions that make the wanted
   -- constraints unsatisfiable.
-  simplify :: con  -- ^ global constraints
+  simplify :: con  -- ^ global constraints, carrying the instances in scope
            -> con  -- ^ given constraints to rely on
            -> con  -- ^ wanted constraints to simplify
            -> (con, Map (AST.Name (Language con)) (Ty (Language con)), [TypeError (Language con) con])
@@ -68,7 +71,8 @@ data DefaultConstraints l pos = DefaultConstraints{
   assignments :: DJMap.DisjointMap (AST.Name l) [Ty l],
   equations :: [(Ty l, Ty l)],
   errors :: Map (AST.Name l) (TypeErrors l pos (DefaultConstraints l pos)),
-  classes :: Map (AST.QualifiedName l) [Ty l]}
+  classes :: Map (AST.QualifiedName l) [Ty l],
+  instances :: Map (AST.QualifiedName l) [Instance l]}
 
 deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l), Show pos) =>
                   Show (DefaultConstraints l pos)
@@ -78,10 +82,12 @@ instance Ord (AST.QualifiedName l) => Semigroup (DefaultConstraints l pos) where
     assignments= x.assignments <> y.assignments,
     classes= Map.unionWith (<>) x.classes y.classes,
     equations = x.equations <> y.equations,
-    errors = x.errors <> y.errors}
+    errors = x.errors <> y.errors,
+    instances = Map.unionWith (<>) x.instances y.instances}
 
 instance Ord (AST.QualifiedName l) => Monoid (DefaultConstraints l pos) where
-  mempty = DefaultConstraints{assignments= DJMap.empty, equations= [], classes= Map.empty, errors= Map.empty}
+  mempty = DefaultConstraints{assignments= DJMap.empty, equations= [], classes= Map.empty, errors= Map.empty,
+                              instances= Map.empty}
 
 instance (Show pos,
           Show (Abstract.Name l),
@@ -95,6 +101,7 @@ instance (Show pos,
   fromContext = foldMap $ \case
       ClassConstraint name arg -> mempty{classes= Map.singleton name [arg]}
       TypeEquality left right -> mempty{equations= [(left, right)]}
+  fromInstances = \instances-> mempty{instances}
   toContext = \DefaultConstraints{assignments, equations, classes}->
       ([TypeEquality l r
        | (vars, types) <- DJMap.toLists assignments,
@@ -105,25 +112,29 @@ instance (Show pos,
        <> [TypeEquality l r | (l, r) <- equations]
        <> [ClassConstraint name arg | (name, args) <- Map.toList classes, arg <- args],
        mempty)
-  replaceVar = \from to DefaultConstraints{assignments, errors, equations, classes} ->
+  replaceVar = \from to DefaultConstraints{assignments, errors, equations, classes, instances} ->
       let replaceInType = substituteTypeVariables (Map.singleton from $ TypeVariable to)
       in DefaultConstraints{
         assignments = getCompose $ replaceInType <$> Compose assignments,
         errors = errors,
         equations = equations <&> \(l, r)-> (replaceInType l, replaceInType r),
-        classes = getCompose $ replaceInType <$> Compose classes}
+        classes = getCompose $ replaceInType <$> Compose classes,
+        instances = instances}
   filterRelevant = filterDefaultRelevant
   canonicalNameMap = canonicalDefaultNameMap
   renameTypeVariables = renameTypeVariablesDefault
-  simplify = \_global given wanted->
+  simplify = \global given wanted->
     let (bindings, mismatches) = solveConstraints (given <> wanted)
         substituted = List.nub . map (substituteTypeVariables bindings)
-        -- a wanted class constraint is discharged by a given one for the same type; there is no instance nor
-        -- superclass reasoning yet
-        discharge wantedArgs givenArgs = Just (filter (`notElem` givenArgs) wantedArgs)
+        -- a constraint that's not settled by any instance in scope, on a type the unification has pinned down, is
+        -- assumed satisfied: a context that constrains no type variable of the type it qualifies tells nothing about
+        -- that type anyway. TODO: report it as an error instead, once ambiguous constraints can be defaulted.
+        polymorphic = filter (not . null . freeVariableList)
         residual = mempty{
           classes = Map.filter (not . null)
-                    $ Map.differenceWith discharge (substituted <$> wanted.classes) (substituted <$> given.classes),
+                    $ polymorphic
+                    <$> dischargeClasses global.instances (substituted <$> given.classes)
+                                                          (substituted <$> wanted.classes),
           errors = (given <> wanted).errors}
     in (residual, bindings, mismatches)
   unify (TypeVariable name) t = assignType name t
@@ -147,13 +158,50 @@ renameTypeVariablesDefault renamings con = DefaultConstraints{
   assignments = fold $ DJMap.fromSets $ renameAssignments <$> DJMap.toLists con.assignments,
   errors = con.errors,
   equations = con.equations <&> \(l, r)-> (renameInType l, renameInType r),
-  classes = getCompose $ renameInType <$> Compose con.classes}
+  classes = getCompose $ renameInType <$> Compose con.classes,
+  instances = con.instances}
   where
     -- the name list is non-empty
     renameAssignments (name:_, types) =
       (Set.singleton $ Map.findWithDefault name name renamings, renameInType <$> types)
     renameInType = substituteTypeVariables typeRenamings
     typeRenamings = TypeVariable <$> renamings
+
+-- | Discharges the wanted class constraints and returns those left over. A constraint is discharged by an
+-- identical given constraint, or by an instance whose head matches the constrained type; the matched instance's
+-- own context becomes a set of constraints to discharge in turn, so an @instance Show a => Show [a]@ reduces
+-- @Show [Int]@ to @Show Int@. The matching never instantiates the constrained type, so a constraint the inference
+-- has not pinned down to one type is left for the caller to generalize over rather than settled by the first
+-- instance that could fit.
+dischargeClasses :: forall l. (Abstract.Name l ~ AST.Name l, Abstract.QualifiedName l ~ AST.QualifiedName l,
+                               Ord (AST.Name l), Ord (AST.QualifiedName l))
+                 => InstanceEnvironment l         -- ^ the instances in scope
+                 -> Map (AST.QualifiedName l) [Ty l]  -- ^ the given constraints
+                 -> Map (AST.QualifiedName l) [Ty l]  -- ^ the wanted constraints
+                 -> Map (AST.QualifiedName l) [Ty l]
+dischargeClasses instances given wanted =
+  List.nub <$> Map.fromListWith (<>) [(name, [t]) | (name, t) <- discharge [] [] (constraintList wanted)]
+  where
+    constraintList m = [(name, t) | (name, types) <- Map.toList m, t <- types]
+    discharge _settled residual [] = residual
+    discharge settled residual (c@(name, t) : rest)
+      -- an instance context may lead back to a constraint already being discharged, which settles it rather than
+      -- making the search go round for ever
+      | c `elem` settled = discharge settled residual rest
+      | t `elem` Map.findWithDefault [] name given = discharge (c : settled) residual rest
+      | instantiated : _ <- matchingInstances name t = discharge (c : settled) residual (instantiated <> rest)
+      | otherwise = discharge (c : settled) (c : residual) rest
+    -- TODO: more than one matching instance is an overlap to report, rather than a reason to pick the first.
+    matchingInstances name t =
+      [instantiated
+      | Instance context head <- Map.findWithDefault [] name instances,
+        Just instanceBindings <- [matchType head t],
+        -- an instance whose context demands more than class membership is of no use yet, because an equality
+        -- there would have to be unified rather than discharged
+        Just instantiated <- [traverse (instanceConstraint instanceBindings) context]]
+    instanceConstraint instanceBindings (ClassConstraint name arg) =
+      Just (name, substituteTypeVariables instanceBindings arg)
+    instanceConstraint _ TypeEquality{} = Nothing
 
 -- | Unifies all the equality constraints, both the type variable assignments and the type equations, and returns
 -- the bindings of type variables to types together with the contradictions it ran into. A contradiction is either a
@@ -235,7 +283,8 @@ filterDefaultRelevant vars con = DefaultConstraints{
   assignments = fold $ DJMap.fromSets $ filter relevantAssignment $ DJMap.toSets con.assignments,
   errors = con.errors,
   equations = filter relevantEquation $ con.equations,
-  classes = Map.filter relevantClassParams $ con.classes}
+  classes = Map.filter relevantClassParams $ con.classes,
+  instances = con.instances}
   where
     relevantAssignment (keys, tys) = hasRelevant keys || any isRelevantType tys
     relevantEquation (l, r) = isRelevantType l || isRelevantType r

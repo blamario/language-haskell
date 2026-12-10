@@ -123,13 +123,26 @@ expressionTests infer = [
       expression infer "(MkPair {left = True}).leftish" typeError,
       brokenExpression "the checker can tell a field from a function only once it knows the record type"
          infer "\\p -> p {leftish = True}" typeError,
+      -- the literal's Num constraint is settled by the type of the field it is bound to
+      expression infer "MkPair {left = True, right = 4}" "Pair",
       expression infer "let left = True in MkPair {left}" "Pair",
+      expression infer "let left = True; right = 4 in MkPair {left, right}" "Pair",
       -- the head of an update has to be the record, and the head of a construction its constructor
       expression infer "'c' {left = True}" typeError,
       expression infer "Just {left = True}" typeError,
       -- the fields the wildcard stands for go unchecked, the explicit ones do not
       expression infer "MkPair {left = True, ..}" "Pair",
       expression infer "MkPair {left = 'a', ..}" typeError],
+   -- The instances are supplied by the caller, see 'testInstances'.
+   testGroup "instances" [
+      expression infer "isShowable 'x'" "Prelude.Bool",
+      -- the instance that matches a list brings a constraint of its own, which is discharged in turn
+      expression infer "isShowable ['x']" "Prelude.Bool",
+      -- an instance is never committed to a type the inference has not pinned down to one type
+      expression infer "\\x -> isShowable x" "Show a => a -> Prelude.Bool",
+      expression infer "\\x -> (isShowable x, isShowable [x])" "Show a => a -> (Prelude.Bool, Prelude.Bool)",
+      brokenExpression "a constraint no instance in scope settles is assumed satisfied rather than reported"
+         infer "isShowable True" typeError],
    testGroup "constructors" [
       expression infer "(,) 'a' 'b'" "(Prelude.Char, Prelude.Char)",
       expression infer "()" "()"],
@@ -141,7 +154,8 @@ expressionTests infer = [
       -- the constraint on the argument comes from the literal pattern
       expression infer "\\case 1 -> 2" "(Prelude.Num a, Prelude.Num b) => a -> b",
       expression infer "if | True -> 'x' | False -> 'y'" "Prelude.Char",
-      expression infer "do {x <- Just 'c'; Just x}" "Prelude.Monad Maybe => Maybe Prelude.Char",
+      -- the Monad constraint the statements put on Maybe constrains no type variable, so it does not survive
+      expression infer "do {x <- Just 'c'; Just x}" "Maybe Prelude.Char",
       brokenExpression "the checker does not expand type synonyms, so String does not match [Char]"
          infer "[x | x <- \"abc\"]" "Prelude.String"],
    testGroup "polymorphic environment" [
@@ -169,7 +183,26 @@ testValueBindings = Map.fromList $ concat [
    binding "left" (pair --> bool),
    binding "right" (pair --> int),
    -- an ordinary function with the type of a field selector of 'pair', but not a field of it
-   binding "leftish" (pair --> bool)]
+   binding "leftish" (pair --> bool),
+   -- a function whose use puts a class constraint on its argument, for 'testInstances' to discharge
+   binding "isShowable" (constrained ["a"] [classConstraint "Show" (var "a")] (var "a" --> bool))]
+
+-- | The instances the solver may discharge the class constraints with. The checker has no way to collect any from
+-- the source yet, so they are supplied here the same way the bindings are.
+testInstances :: Type.InstanceEnvironment Language
+testInstances = Map.fromList [
+   (preludeClassName "Num", [Type.Instance [] int]),
+   (preludeClassName "Monad", [Type.Instance [] (conType "Maybe")]),
+   (className "Show", [Type.Instance [] (preludeConType "Char"),
+                       -- an instance with a context of its own: a list is showable if its items are
+                       Type.Instance [classConstraint "Show" (var "a")] (listOf $ var "a")])]
+
+className, preludeClassName :: Text -> AST.QualifiedName Language
+className = Abstract.qualifiedName Nothing . Abstract.name
+preludeClassName = Abstract.qualifiedName (Just Abstract.preludeName) . Abstract.name
+
+classConstraint :: Text -> Ty -> Type.TyConstraint Language
+classConstraint = Type.ClassConstraint . className
 
 testTypeBindings :: Map (AST.QualifiedName Language) Ty
 testTypeBindings = Map.fromList $ concat [
@@ -216,8 +249,12 @@ quantify vars body = Type.ForallType (bind <$> vars) body
 -- | Quantifies the type the way 'Language.Haskell.TypeSystem.checkModule' does, with an explicit context, so that
 -- the checker recognizes it as a type to instantiate.
 forAll :: [Text] -> Ty -> Ty
-forAll vars body =
-   Type.ForallType (bind <$> vars) (Type.ConstrainedType [] body)
+forAll vars = constrained vars []
+
+-- | Quantifies the type with the given context, which its every use puts up as a wanted constraint.
+constrained :: [Text] -> [Type.TyConstraint Language] -> Ty -> Ty
+constrained vars context body =
+   Type.ForallType (bind <$> vars) (Type.ConstrainedType context body)
    where bind v = Type.TyVarBinding False (Abstract.name v) Nothing
 
 bool, char, int, pair :: Ty
@@ -267,7 +304,7 @@ inferExpression modEnv env source = case parseExpression modEnv env source of
    Left err -> assertFailure err
    Right parsed ->
       pure $ either (const typeError) Template.showViaTH
-           $ TypeSystem.checkExpression defaultExtensions testTypeBindings testValueBindings parsed
+           $ TypeSystem.checkExpression defaultExtensions testTypeBindings testValueBindings testInstances parsed
 
 parseExpression :: Binder.ModuleEnvironment Language -> Binder.Environment Language -> Text
                 -> Either String (Placed (AST.Expression Language Language Placed Placed))
