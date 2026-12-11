@@ -29,6 +29,7 @@ library
                        Language.Haskell.Binder, Language.Haskell.Reserializer,
                        Language.Haskell.Grammar, Language.Haskell.Reorganizer,
                        Language.Haskell.Template, Language.Haskell.TypeSystem,
+                       Language.Haskell.TypeSystem.Constraints,
                        Language.Haskell.TypeSystem.Transformations,
                        Language.Haskell.TypeSystem.Type,
                        Language.Haskell.Extensions,
@@ -37,8 +38,7 @@ library
                        Language.Haskell.Extensions.Reformulator,
                        Language.Haskell.Extensions.Translation,
                        Language.Haskell.Extensions.Verifier
-  other-modules:       Paths_language_haskell,
-                       Language.Haskell.TypeSystem.Constraints
+  other-modules:       Paths_language_haskell
   build-depends:       base >=4.7 && <5, ghc-prim < 0.14,
                        foldable1-classes-compat < 0.2,
                        bytestring < 0.13, text < 3, containers >= 0.5.8 && < 1,

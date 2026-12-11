@@ -50,7 +50,7 @@ import Language.Haskell.TypeSystem.Constraints (
   ConstraintCollection, DefaultConstraints, TypeError(..), TypeErrors)
 import Language.Haskell.TypeSystem.Constraints qualified as Constraints
 import Language.Haskell.TypeSystem.Type (
-  InstanceEnvironment, Ty(..), TyConstraint(..), TyVarBinding(..),
+  ClassEnvironment, InstanceEnvironment, Ty(..), TyConstraint(..), TyVarBinding(..),
   freeVariables, substituteTypeVariables, toSyntax)
 
 checkModule :: forall l pos s con. (
@@ -100,14 +100,16 @@ checkModule :: forall l pos s con. (
   -> Map (AST.ModuleName l) (LocalTypeMap l pos con)
   -> TypeMap l pos con
   -> InstanceEnvironment l
+  -> ClassEnvironment l
   -> Wrap l pos s (AST.Module l l (Wrap l pos s) (Wrap l pos s))
   -> (Either (TypeErrors l pos con) (LocalTypeMap l pos con), Binder.LocalEnvironment l)
-checkModule extensions binderModuleEnv binderEnv moduleBindings bindings instances m =
+checkModule extensions binderModuleEnv binderEnv moduleBindings bindings instances superclasses m =
   bimap validationToEither Binder.localBindings $ AG.syn
   $ (transformation Full.<$> m) Rank2.$ AG.Inherited ((moduleBindings, env), (extensions, binderEnv))
   where env = TypeEnv{
           bindings,
           instances,
+          superclasses,
           freshVarPrefix = "",
           constraints = mempty :: DefaultConstraints l pos}
         transformation = AG.Knit (TypeCheck{extensions} :: TypeCheck l pos s con, Di.Auto $ Binder binderModuleEnv)
@@ -152,9 +154,10 @@ checkExpression :: forall l pos s con. (
   -> Map (AST.QualifiedName l) (Ty l)
   -> Map (AST.QualifiedName l) (Ty l)
   -> InstanceEnvironment l
+  -> ClassEnvironment l
   -> Wrap l pos s (AST.Expression l l (Wrap l pos s) (Wrap l pos s))
   -> Either (TypeErrors l pos con) (AST.Type l l Identity Identity)
-checkExpression extensions typeBindings valueBindings instances e@((pos, _, _), _) =
+checkExpression extensions typeBindings valueBindings instances superclasses e@((pos, _, _), _) =
   toSyntax <$> (validationToEither (AG.syn $ (transformation Full.<$> e) Rank2.$ AG.Inherited env) >>= solveType)
   where env :: TypeEnv l pos con
         env = TypeEnv{
@@ -163,10 +166,11 @@ checkExpression extensions typeBindings valueBindings instances e@((pos, _, _), 
               valueBindings,
               errors= mempty},
           instances,
+          superclasses,
           freshVarPrefix = "a",
           constraints = mempty}
         transformation = AG.Knit (TypeCheck{extensions} :: TypeCheck l pos s con)
-        solveType (t, con) = case Constraints.simplify (Constraints.fromInstances instances) mempty con of
+        solveType (t, con) = case Constraints.simplify (globalConstraints env) mempty con of
           (con', bindings, [])
             | solved <- substituteTypeVariables bindings t,
               renamings <- Constraints.canonicalRenaming solved
@@ -221,6 +225,8 @@ data TypeEnv l pos con = TypeEnv{
   -- | the instances the constraint solver can discharge the class constraints with. Unlike the bindings they are
   -- not scoped by name, so they are kept apart from them.
   instances :: InstanceEnvironment l,
+  -- | the superclasses of the classes in scope
+  superclasses :: ClassEnvironment l,
   constraints :: con}
 
 type Wrap l pos s = Reserializer.Wrapped pos s
@@ -400,11 +406,13 @@ instance (Abstract.Haskell l,
     where importedEnv = TypeEnv{
             bindings = foldMap AG.syn impSyns,
             instances = (snd env).instances,
+            superclasses = (snd env).superclasses,
             freshVarPrefix = mempty,
             constraints = mempty}
           topEnv = TypeEnv{
             bindings = foldMap AG.syn impSyns <> solve bodySyn,
             instances = (snd env).instances,
+            superclasses = (snd env).superclasses,
             freshVarPrefix = mempty,
             constraints = mempty}
           (bodySyn, bodyEnvs) = whereAttribution t declarations importedEnv bodySyns
@@ -430,11 +438,13 @@ instance (Abstract.Haskell l,
     where importedEnv = TypeEnv{
             bindings = foldMap AG.syn impSyns,
             instances = (snd env).instances,
+            superclasses = (snd env).superclasses,
             freshVarPrefix = mempty,
             constraints = mempty}
           topEnv = TypeEnv{
             bindings = foldMap AG.syn impSyns <> globalized solvedBodySyn,
             instances = (snd env).instances,
+            superclasses = (snd env).superclasses,
             freshVarPrefix = mempty,
             constraints = mempty}
           (bodySyn, bodyEnvs) = whereAttribution t declarations importedEnv bodySyns
@@ -1642,9 +1652,9 @@ extendWith LocalTypeMap{typeBindings= types, valueBindings= values} env@TypeEnv{
                          errors}}
 
 -- | The constraints that hold everywhere rather than being wanted or given by a particular expression: the
--- instances in scope, which the solver discharges the class constraints with.
+-- instances in scope and the superclasses
 globalConstraints :: (ConstraintCollection con, Constraints.Language con ~ l) => TypeEnv l pos con -> con
-globalConstraints env = Constraints.fromInstances env.instances
+globalConstraints env = Constraints.fromInstances env.instances <> Constraints.fromSuperclasses env.superclasses
 
 -- | The items of a tuple type, which the syntax keeps in a zipping wrapper
 nonEmptyItems :: ZipNonEmpty a -> NonEmpty a

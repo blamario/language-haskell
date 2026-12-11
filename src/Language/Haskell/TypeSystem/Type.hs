@@ -7,7 +7,7 @@
 -- once a type has been inferred and is handed out to be printed.
 
 module Language.Haskell.TypeSystem.Type (
-  Ty(..), TyConstraint(..), TyVarBinding(..), Instance(..), InstanceEnvironment,
+  Ty(..), TyConstraint(..), TyVarBinding(..), Instance(..), InstanceEnvironment, Class(..), ClassEnvironment,
   -- * Conversion to and from the type syntax
   fromSyntax, toSyntax, contextToSyntax,
   -- * Traversals
@@ -64,6 +64,13 @@ data Instance l = Instance [TyConstraint l] (Ty l)
 -- | The instances of every class in scope, keyed by the class name
 type InstanceEnvironment l = Map (Abstract.QualifiedName l) [Instance l]
 
+-- | One class declaration, reduced to what the constraint solver needs of it: the parameter the class is declared
+-- for, and the superclass context that a constraint on the class entails for whatever the parameter stands for.
+data Class l = Class [TyConstraint l] (Abstract.Name l)
+
+-- | The superclasses of every class in scope, keyed by the class name
+type ClassEnvironment l = Map (Abstract.QualifiedName l) (Class l)
+
 deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (Ty l)
 deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (TyConstraint l)
 deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (TyVarBinding l)
@@ -72,6 +79,8 @@ deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l)) => S
 deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l)) => Show (TyVarBinding l)
 deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (Instance l)
 deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l)) => Show (Instance l)
+deriving instance (Eq (Abstract.Name l), Eq (Abstract.QualifiedName l)) => Eq (Class l)
+deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l)) => Show (Class l)
 
 -- | Converts the surface type syntax to the type system's type.
 fromSyntax :: (Abstract.Name l ~ AST.Name l, Abstract.QualifiedName l ~ AST.QualifiedName l,

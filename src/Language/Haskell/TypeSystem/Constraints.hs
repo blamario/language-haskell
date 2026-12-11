@@ -24,7 +24,7 @@ import Data.Text qualified as Text
 import Language.Haskell.Extensions.AST qualified as AST
 import Language.Haskell.Abstract qualified as Abstract
 import Language.Haskell.TypeSystem.Type (
-  Instance(Instance), InstanceEnvironment, Ty(..), TyConstraint(..),
+  Class(Class), ClassEnvironment, Instance(Instance), InstanceEnvironment, Ty(..), TyConstraint(..),
   freeVariableList, freeVariables, matchType, substituteTypeVariables)
 
 -- | Record of functions for handling constraints
@@ -35,6 +35,8 @@ class Monoid con => ConstraintCollection con where
   fromContext :: [TyConstraint (Language con)] -> con
   -- | Carries the instances in scope, to be passed to 'simplify' as its global constraints
   fromInstances :: InstanceEnvironment (Language con) -> con
+  -- | Carries the superclasses of the classes in scope, likewise
+  fromSuperclasses :: ClassEnvironment (Language con) -> con
   toContext :: con -> ([TyConstraint (Language con)], con)
   replaceVar :: AST.Name (Language con) -> AST.Name (Language con) -> con -> con
   filterRelevant :: Set (AST.Name (Language con)) -> con -> con
@@ -72,7 +74,8 @@ data DefaultConstraints l pos = DefaultConstraints{
   equations :: [(Ty l, Ty l)],
   errors :: Map (AST.Name l) (TypeErrors l pos (DefaultConstraints l pos)),
   classes :: Map (AST.QualifiedName l) [Ty l],
-  instances :: Map (AST.QualifiedName l) [Instance l]}
+  instances :: Map (AST.QualifiedName l) [Instance l],
+  superclasses :: Map (AST.QualifiedName l) (Class l)}
 
 deriving instance (Show (Abstract.Name l), Show (Abstract.QualifiedName l), Show pos) =>
                   Show (DefaultConstraints l pos)
@@ -83,11 +86,12 @@ instance Ord (AST.QualifiedName l) => Semigroup (DefaultConstraints l pos) where
     classes= Map.unionWith (<>) x.classes y.classes,
     equations = x.equations <> y.equations,
     errors = x.errors <> y.errors,
-    instances = Map.unionWith (<>) x.instances y.instances}
+    instances = Map.unionWith (<>) x.instances y.instances,
+    superclasses = x.superclasses <> y.superclasses}
 
 instance Ord (AST.QualifiedName l) => Monoid (DefaultConstraints l pos) where
   mempty = DefaultConstraints{assignments= DJMap.empty, equations= [], classes= Map.empty, errors= Map.empty,
-                              instances= Map.empty}
+                              instances= Map.empty, superclasses= Map.empty}
 
 instance (Show pos,
           Show (Abstract.Name l),
@@ -102,6 +106,7 @@ instance (Show pos,
       ClassConstraint name arg -> mempty{classes= Map.singleton name [arg]}
       TypeEquality left right -> mempty{equations= [(left, right)]}
   fromInstances = \instances-> mempty{instances}
+  fromSuperclasses = \superclasses-> mempty{superclasses}
   toContext = \DefaultConstraints{assignments, equations, classes}->
       ([TypeEquality l r
        | (vars, types) <- DJMap.toLists assignments,
@@ -112,14 +117,15 @@ instance (Show pos,
        <> [TypeEquality l r | (l, r) <- equations]
        <> [ClassConstraint name arg | (name, args) <- Map.toList classes, arg <- args],
        mempty)
-  replaceVar = \from to DefaultConstraints{assignments, errors, equations, classes, instances} ->
+  replaceVar = \from to DefaultConstraints{assignments, errors, equations, classes, instances, superclasses} ->
       let replaceInType = substituteTypeVariables (Map.singleton from $ TypeVariable to)
       in DefaultConstraints{
         assignments = getCompose $ replaceInType <$> Compose assignments,
         errors = errors,
         equations = equations <&> \(l, r)-> (replaceInType l, replaceInType r),
         classes = getCompose $ replaceInType <$> Compose classes,
-        instances = instances}
+        instances = instances,
+        superclasses = superclasses}
   filterRelevant = filterDefaultRelevant
   canonicalNameMap = canonicalDefaultNameMap
   renameTypeVariables = renameTypeVariablesDefault
@@ -133,8 +139,8 @@ instance (Show pos,
         residual = mempty{
           classes = Map.filter (not . null)
                     $ polymorphic
-                    <$> dischargeClasses global.instances (substituted <$> given.classes)
-                                                          (substituted <$> wanted.classes),
+                    <$> dischargeClasses global.superclasses global.instances
+                                         (substituted <$> given.classes) (substituted <$> wanted.classes),
           errors = (given <> wanted).errors}
     in (residual, bindings, mismatches)
   unify (TypeVariable name) t = assignType name t
@@ -159,7 +165,8 @@ renameTypeVariablesDefault renamings con = DefaultConstraints{
   errors = con.errors,
   equations = con.equations <&> \(l, r)-> (renameInType l, renameInType r),
   classes = getCompose $ renameInType <$> Compose con.classes,
-  instances = con.instances}
+  instances = con.instances,
+  superclasses = con.superclasses}
   where
     -- the name list is non-empty
     renameAssignments (name:_, types) =
@@ -167,30 +174,36 @@ renameTypeVariablesDefault renamings con = DefaultConstraints{
     renameInType = substituteTypeVariables typeRenamings
     typeRenamings = TypeVariable <$> renamings
 
--- | Discharges the wanted class constraints and returns those left over. A constraint is discharged by an
--- identical given constraint, or by an instance whose head matches the constrained type; the matched instance's
--- own context becomes a set of constraints to discharge in turn, so an @instance Show a => Show [a]@ reduces
--- @Show [Int]@ to @Show Int@. The matching never instantiates the constrained type, so a constraint the inference
--- has not pinned down to one type is left for the caller to generalize over rather than settled by the first
--- instance that could fit.
+-- | Discharges the wanted class constraints and returns those left over. A constraint is discharged by a given
+-- constraint, or by one the given constraints entail through their superclasses, or by an instance whose head
+-- matches the constrained type; the matched instance's own context becomes a set of constraints to discharge in
+-- turn, so an @instance Show a => Show [a]@ reduces @Show [Int]@ to @Show Int@. The matching never instantiates
+-- the constrained type, so a constraint the inference has not pinned down to one type is left for the caller to
+-- generalize over rather than settled by the first instance that could fit. What is left over is reduced to the
+-- constraints that entail it: a @Show a@ next to an @Ord a@ is dropped if @Show@ is a superclass of @Ord@.
 dischargeClasses :: forall l. (Abstract.Name l ~ AST.Name l, Abstract.QualifiedName l ~ AST.QualifiedName l,
                                Ord (AST.Name l), Ord (AST.QualifiedName l))
-                 => InstanceEnvironment l         -- ^ the instances in scope
+                 => ClassEnvironment l                -- ^ the superclasses of the classes in scope
+                 -> InstanceEnvironment l             -- ^ the instances in scope
                  -> Map (AST.QualifiedName l) [Ty l]  -- ^ the given constraints
                  -> Map (AST.QualifiedName l) [Ty l]  -- ^ the wanted constraints
                  -> Map (AST.QualifiedName l) [Ty l]
-dischargeClasses instances given wanted =
-  List.nub <$> Map.fromListWith (<>) [(name, [t]) | (name, t) <- discharge [] [] (constraintList wanted)]
+dischargeClasses classes instances given wanted =
+  List.nub <$> Map.fromListWith (<>) [(name, [t]) | (name, t) <- entailing (discharge [] [] wantedList)]
   where
     constraintList m = [(name, t) | (name, types) <- Map.toList m, t <- types]
+    wantedList = List.nub (constraintList wanted)
+    givenConstraints = superclassClosure classes (constraintList given)
     discharge _settled residual [] = residual
     discharge settled residual (c@(name, t) : rest)
       -- an instance context may lead back to a constraint already being discharged, which settles it rather than
       -- making the search go round for ever
       | c `elem` settled = discharge settled residual rest
-      | t `elem` Map.findWithDefault [] name given = discharge (c : settled) residual rest
+      | c `elem` givenConstraints = discharge (c : settled) residual rest
       | instantiated : _ <- matchingInstances name t = discharge (c : settled) residual (instantiated <> rest)
       | otherwise = discharge (c : settled) (c : residual) rest
+    -- the only leftover constraints are those that no others entail
+    entailing residual = [c | c <- residual, c `notElem` superclassClosure classes (List.delete c residual)]
     -- TODO: more than one matching instance is an overlap to report, rather than a reason to pick the first.
     matchingInstances name t =
       [instantiated
@@ -202,6 +215,27 @@ dischargeClasses instances given wanted =
     instanceConstraint instanceBindings (ClassConstraint name arg) =
       Just (name, substituteTypeVariables instanceBindings arg)
     instanceConstraint _ TypeEquality{} = Nothing
+
+-- | Closes the given class constraints under the superclasses of their classes: a constraint on a class carries
+-- with it the constraints the class declares as its own context, and those carry theirs in turn.
+superclassClosure :: (Abstract.Name l ~ AST.Name l, Abstract.QualifiedName l ~ AST.QualifiedName l,
+                      Ord (AST.Name l), Ord (AST.QualifiedName l))
+                  => ClassEnvironment l
+                  -> [(AST.QualifiedName l, Ty l)]
+                  -> [(AST.QualifiedName l, Ty l)]
+superclassClosure classes = close []
+  where
+    close closed [] = closed
+    -- a cycle among the superclass declarations would be an error elsewhere, but it must not loop here
+    close closed (c : rest)
+      | c `elem` closed = close closed rest
+      | otherwise = close (c : closed) (superclassesOf c <> rest)
+    superclassesOf (name, t) = case Map.lookup name classes of
+      -- an equality among the superclasses would have to be unified rather than handed out
+      Just (Class context parameter)
+        -> [(superName, substituteTypeVariables (Map.singleton parameter t) arg)
+           | ClassConstraint superName arg <- context]
+      Nothing -> []
 
 -- | Unifies all the equality constraints, both the type variable assignments and the type equations, and returns
 -- the bindings of type variables to types together with the contradictions it ran into. A contradiction is either a
@@ -284,7 +318,8 @@ filterDefaultRelevant vars con = DefaultConstraints{
   errors = con.errors,
   equations = filter relevantEquation $ con.equations,
   classes = Map.filter relevantClassParams $ con.classes,
-  instances = con.instances}
+  instances = con.instances,
+  superclasses = con.superclasses}
   where
     relevantAssignment (keys, tys) = hasRelevant keys || any isRelevantType tys
     relevantEquation (l, r) = isRelevantType l || isRelevantType r

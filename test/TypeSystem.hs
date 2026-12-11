@@ -24,7 +24,7 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.ZipNonEmpty (ZipNonEmpty(ZipNonEmpty))
 import Test.Tasty (TestTree, defaultMain, localOption, mkTimeout, testGroup)
-import Test.Tasty.HUnit (assertFailure, testCase)
+import Test.Tasty.HUnit (assertEqual, assertFailure, testCase)
 import Text.Grampa (ParseResults, failureDescription, parseComplete)
 
 import qualified Transformation.Full as Full
@@ -42,6 +42,7 @@ import qualified Language.Haskell.Grammar as Report (HaskellGrammar(expression))
 import qualified Language.Haskell.Reserializer as Reserializer
 import qualified Language.Haskell.Template as Template
 import qualified Language.Haskell.TypeSystem as TypeSystem
+import qualified Language.Haskell.TypeSystem.Constraints as Constraints
 import qualified Language.Haskell.TypeSystem.Type as Type
 import Language.Haskell.TypeSystem.Type (substituteTypeVariables)
 
@@ -51,6 +52,7 @@ main = do
    preludeBindings <- Haskell.preludeBindings
    defaultMain $ localOption (mkTimeout 10_000_000) $ testGroup "type system" $
       testGroup "substitution" substitutionTests
+      : testGroup "constraint discharge" dischargeTests
       : expressionTests (inferExpression predefinedModules preludeBindings)
 
 -- * Tests of the type variable substitution underlying the constraint solver
@@ -78,6 +80,45 @@ substitution name bindings subject expected = testCase name $ do
                      $ substituteTypeVariables (Map.fromList [(Abstract.name v, t) | (v, t) <- bindings]) subject
    if substituted == expected then pure ()
    else assertFailure ("expected " <> show expected <> ", substituted into " <> show substituted)
+
+-- * Tests of the constraint solver's discharge of the wanted class constraints
+--
+-- The expression tests below reach the solver with no given constraints at all, so what a given constraint
+-- discharges is tested here directly.
+
+dischargeTests :: [TestTree]
+dischargeTests = [
+   discharge "a given constraint discharges the wanted one it repeats"
+      [eq "a"] [eq "a"] [],
+   discharge "a given constraint discharges a wanted superclass of itself"
+      [ord "a"] [eq "a"] [],
+   discharge "a given constraint discharges no wanted one it does not entail"
+      [showable "a"] [eq "a"] [eq "a"],
+   discharge "a given constraint discharges nothing on another type"
+      [eq "b"] [eq "a"] [eq "a"],
+   discharge "a wanted constraint another wanted one entails is left out"
+      [] [eq "a", ord "a"] [ord "a"],
+   discharge "a wanted constraint on another type stands on its own"
+      [] [eq "b", ord "a"] [eq "b", ord "a"],
+   discharge "an instance discharges a wanted constraint on the type its head matches, leaving its own context"
+      [] [classConstraint "Show" (listOf $ var "a")] [showable "a"],
+   discharge "no instance is applied to a type the inference has not pinned down"
+      [] [Type.ClassConstraint (preludeClassName "Num") (var "a")]
+         [Type.ClassConstraint (preludeClassName "Num") (var "a")]]
+   where eq = classConstraint "Eq" . var
+         ord = classConstraint "Ord" . var
+         showable = classConstraint "Show" . var
+
+-- | Checks which of the wanted constraints the solver leaves for the caller to generalize over, given the others
+-- and the classes and instances of the test environment.
+discharge :: String -> [Type.TyConstraint Language] -> [Type.TyConstraint Language]
+          -> [Type.TyConstraint Language] -> TestTree
+discharge name given wanted expected = testCase name $ assertEqual name expected residualContext
+   where residualContext = fst $ Constraints.toContext residual
+         (residual, _bindings, _mismatches) =
+            Constraints.simplify global (Constraints.fromContext given) (Constraints.fromContext wanted)
+         global :: Constraints.DefaultConstraints Language ()
+         global = Constraints.fromInstances testInstances <> Constraints.fromSuperclasses testClasses
 
 -- * The test cases
 
@@ -143,6 +184,17 @@ expressionTests infer = [
       expression infer "\\x -> (isShowable x, isShowable [x])" "Show a => a -> (Prelude.Bool, Prelude.Bool)",
       brokenExpression "a constraint no instance in scope settles is assumed satisfied rather than reported"
          infer "isShowable True" typeError],
+   -- The superclasses are supplied by the caller as well, see 'testClasses'.
+   testGroup "superclasses" [
+      expression infer "\\x -> tally x" "Eq a => a -> Int",
+      -- Eq is a superclass of Ord, so an Ord constraint on the same type entails the Eq one and it is left out
+      expression infer "\\x -> (rank x, tally x)" "Ord a => a -> (Int, Int)",
+      -- the entailment holds between constraints on the same type only
+      expression infer "\\x -> \\y -> (rank x, tally y)" "(Eq b, Ord a) => a -> b -> (Int, Int)",
+      -- The constraints a declared context gives are tested in 'dischargeTests' instead: a declaration inside a
+      -- @let@ is checked against its signature, but neither its context nor the error reaches the inferred type.
+      brokenExpression "a let declaration is not held to the context its signature declares"
+         infer "let f :: Show a => a -> Int; f x = tally x in \\y -> f y" typeError],
    testGroup "constructors" [
       expression infer "(,) 'a' 'b'" "(Prelude.Char, Prelude.Char)",
       expression infer "()" "()"],
@@ -184,8 +236,18 @@ testValueBindings = Map.fromList $ concat [
    binding "right" (pair --> int),
    -- an ordinary function with the type of a field selector of 'pair', but not a field of it
    binding "leftish" (pair --> bool),
-   -- a function whose use puts a class constraint on its argument, for 'testInstances' to discharge
-   binding "isShowable" (constrained ["a"] [classConstraint "Show" (var "a")] (var "a" --> bool))]
+   -- functions whose use puts a class constraint on their argument, for 'testInstances' to discharge
+   binding "isShowable" (constrained ["a"] [classConstraint "Show" (var "a")] (var "a" --> bool)),
+   binding "rank" (constrained ["a"] [classConstraint "Ord" (var "a")] (var "a" --> int)),
+   binding "tally" (constrained ["a"] [classConstraint "Eq" (var "a")] (var "a" --> int))]
+
+-- | The superclasses of the classes in scope, as declared by @class Eq a => Ord a@ and by @class Eq a@ and
+-- @class Show a@, neither of which has one.
+testClasses :: Type.ClassEnvironment Language
+testClasses = Map.fromList [
+   (className "Ord", Type.Class [classConstraint "Eq" (var "a")] (Abstract.name "a")),
+   (className "Eq", Type.Class [] (Abstract.name "a")),
+   (className "Show", Type.Class [] (Abstract.name "a"))]
 
 -- | The instances the solver may discharge the class constraints with. The checker has no way to collect any from
 -- the source yet, so they are supplied here the same way the bindings are.
@@ -304,7 +366,8 @@ inferExpression modEnv env source = case parseExpression modEnv env source of
    Left err -> assertFailure err
    Right parsed ->
       pure $ either (const typeError) Template.showViaTH
-           $ TypeSystem.checkExpression defaultExtensions testTypeBindings testValueBindings testInstances parsed
+           $ TypeSystem.checkExpression defaultExtensions testTypeBindings testValueBindings testInstances testClasses
+                                        parsed
 
 parseExpression :: Binder.ModuleEnvironment Language -> Binder.Environment Language -> Text
                 -> Either String (Placed (AST.Expression Language Language Placed Placed))
