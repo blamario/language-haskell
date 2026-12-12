@@ -14,6 +14,7 @@ import Control.Applicative (ZipList(ZipList))
 import Control.Exception (SomeException, evaluate, try)
 import Data.Functor.Compose (Compose, getCompose)
 import Data.Functor.Identity (Identity(Identity))
+import qualified Data.List as List
 import qualified Data.List.NonEmpty as NonEmpty
 import Data.Map (Map)
 import qualified Data.Map as Map
@@ -53,6 +54,7 @@ main = do
    defaultMain $ localOption (mkTimeout 10_000_000) $ testGroup "type system" $
       testGroup "substitution" substitutionTests
       : testGroup "constraint discharge" dischargeTests
+      : testGroup "declarations" (declarationTests $ inferModule predefinedModules preludeBindings)
       : expressionTests (inferExpression predefinedModules preludeBindings)
 
 -- * Tests of the type variable substitution underlying the constraint solver
@@ -119,6 +121,50 @@ discharge name given wanted expected = testCase name $ assertEqual name expected
             Constraints.simplify global (Constraints.fromContext given) (Constraints.fromContext wanted)
          global :: Constraints.DefaultConstraints Language ()
          global = Constraints.fromInstances testInstances <> Constraints.fromSuperclasses testClasses
+
+-- * Tests of what a module's own declarations tell the constraint solver
+--
+-- These modules declare the classes and instances they rely on, because what a module imports contributes no
+-- types yet. Every type in them is a variable or a list, as a data declaration would need a rule the checker
+-- does not have.
+
+declarationTests :: ([Text] -> IO String) -> [TestTree]
+declarationTests infer = [
+   declarations infer "a wanted constraint the declared context gives"
+      ["tally :: Eq a => a -> a", "tally x = x",
+       "f :: Eq a => a -> a", "f x = tally x"]
+      "f, tally",
+   declarations infer "a wanted constraint no declared context gives"
+      ["tally :: Eq a => a -> a", "tally x = x",
+       "f :: a -> a", "f x = tally x"]
+      typeError,
+   declarations infer "a wanted constraint the superclass of the declared context gives"
+      ["class Eq a", "class Eq a => Ord a",
+       "tally :: Eq a => a -> a", "tally x = x",
+       "f :: Ord a => a -> a", "f x = tally x"]
+      "f, tally",
+   declarations infer "a class whose declaration gives no superclass"
+      ["class Eq a", "class Show a",
+       "tally :: Eq a => a -> a", "tally x = x",
+       "f :: Show a => a -> a", "f x = tally x"]
+      typeError,
+   declarations infer "a wanted constraint an instance of the module settles"
+      ["class Eq a", "instance Eq a",
+       "tally :: Eq a => a -> a", "tally x = x",
+       "f :: a -> a", "f x = tally x"]
+      "f, tally",
+   declarations infer "an instance whose own context is wanted in turn"
+      ["class Eq a", "instance Eq a => Eq [a]",
+       "tally :: Eq a => a -> a", "tally x = x",
+       "f :: Eq a => [a] -> [a]", "f x = tally x"]
+      "f, tally"]
+
+-- | A test of the types a module's declarations are inferred to bind.
+declarations :: ([Text] -> IO String) -> String -> [Text] -> Expectation -> TestTree
+declarations infer name sourceLines expected = testCase name $ do
+   inferred <- infer sourceLines
+   if inferred == expected then pure ()
+   else assertFailure ("expected " <> show expected <> ", inferred " <> show inferred)
 
 -- * The test cases
 
@@ -368,6 +414,30 @@ inferExpression modEnv env source = case parseExpression modEnv env source of
       pure $ either (const typeError) Template.showViaTH
            $ TypeSystem.checkExpression defaultExtensions testTypeBindings testValueBindings testInstances testClasses
                                         parsed
+
+-- | Parses, resolves, and type-checks the given module, rendering either the types it binds or 'typeError'. The
+-- module is checked on its own: the stand-in @Prelude@ the expressions are checked against is not in scope, so a
+-- module can declare and use only what it brings along.
+inferModule :: Binder.ModuleEnvironment Language -> Binder.Environment Language -> [Text] -> IO String
+inferModule modEnv env sourceLines = case parseModule modEnv env source of
+   Left err -> assertFailure err
+   Right parsed ->
+      pure $ either (const typeError) showTypes $ fst
+           $ TypeSystem.checkModule defaultExtensions modEnv env mempty mempty mempty mempty parsed
+   where source = Text.unlines ("module M where" : sourceLines)
+         -- the names the module binds, not the types: a module binding is wrapped in the whole module's
+         -- constraints, unsolved, which says more about the renderer than about the inference
+         showTypes bindings = List.intercalate ", " (AST.nameString <$> Map.keys (valuesOf bindings))
+         valuesOf :: TypeSystem.LocalTypeMap Language pos con -> Map (AST.Name Language) Ty
+         valuesOf (TypeSystem.LocalTypeMap _types values _errors) = values
+
+parseModule :: Binder.ModuleEnvironment Language -> Binder.Environment Language -> Text
+            -> Either String (Placed (AST.Module Language Language Placed Placed))
+parseModule modEnv env source = case Haskell.parseModule defaultExtensions modEnv env False source of
+   Left err -> Left (Text.unpack $ failureDescription source (content <$> err) 4)
+   Right [parsed] -> Right (unbind parsed)
+   Right trees -> Left (show (length trees) <> " ambiguous parses of " <> show source)
+   where unbind = (Full.Outward (Rank2.Map $ snd . getCompose) Full.<$>)
 
 parseExpression :: Binder.ModuleEnvironment Language -> Binder.Environment Language -> Text
                 -> Either String (Placed (AST.Expression Language Language Placed Placed))

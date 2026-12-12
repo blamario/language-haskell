@@ -62,6 +62,7 @@ data TypeError l con
   | UnknownTypeVariable (AST.QualifiedName l)
   | UnknownValue (AST.QualifiedName l)
   | UntypedValue (AST.QualifiedName l)
+  | MultiParamClass (AST.QualifiedName l)
   | NotARecordField (AST.QualifiedName l) (AST.QualifiedName l)
   | UnsupportedType
 

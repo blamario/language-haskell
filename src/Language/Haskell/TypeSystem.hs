@@ -50,8 +50,9 @@ import Language.Haskell.TypeSystem.Constraints (
   ConstraintCollection, DefaultConstraints, TypeError(..), TypeErrors)
 import Language.Haskell.TypeSystem.Constraints qualified as Constraints
 import Language.Haskell.TypeSystem.Type (
-  ClassEnvironment, InstanceEnvironment, Ty(..), TyConstraint(..), TyVarBinding(..),
-  freeVariables, substituteTypeVariables, toSyntax)
+  Class(Class), ClassEnvironment, Instance(Instance), InstanceEnvironment,
+  Ty(..), TyConstraint(..), TyVarBinding(..),
+  freeVariableList, freeVariables, substituteTypeVariables, toSyntax)
 
 checkModule :: forall l pos s con. (
   Abstract.Haskell l,
@@ -285,6 +286,8 @@ type family SynAtts l pos s con g where
   SynAtts l pos s con (AST.TypeVarBinding l l) =
     Validation (TypeErrors l pos con) (AST.Name l, Bool, Maybe (Ty l))
   SynAtts l pos s con (AST.Context l l) = Validation (TypeErrors l pos con) ([TyConstraint l], con)
+  SynAtts l pos s con (AST.ClassInstanceLHS l l) =
+    Validation (TypeErrors l pos con) (AST.QualifiedName l, [Ty l])
   SynAtts l pos s con _ = Validation (TypeErrors l pos con) ()
 
 type StatementConstraintBuilder l pos con =
@@ -499,6 +502,7 @@ instance (Abstract.Haskell l,
           Abstract.EquationLHS l ~ AST.EquationLHS l,
           Abstract.EquationRHS l ~ AST.EquationRHS l,
           Abstract.Declaration l ~ AST.Declaration l,
+          Abstract.ClassInstanceLHS l ~ AST.ClassInstanceLHS l,
           Abstract.Type l ~ AST.Type l,
           ConstraintCollection con,
           Constraints.Language con ~ l,
@@ -595,8 +599,12 @@ instance (Abstract.Haskell l,
       rhsEnv = forkFresh 'r' $ extendWith (whereBindings <> localBindings <> inheritance.declared) env
       ((whereBindings, whereCon), whereEnvs) =
         whereAttribution t wheres (extendWith (localBindings <> inheritance.declared) env) whereSyns
+      -- the declared context is a constraint to be given, not a part of the type to unify with
       unifyWithDeclared name inferredType =
-        foldMap (Constraints.unify inferredType) (Map.lookup name inheritance.declared.valueBindings)
+        foldMap (Constraints.unify inferredType . unconstrained)
+                (Map.lookup name inheritance.declared.valueBindings)
+      unconstrained :: Ty l -> Ty l
+      unconstrained = snd . (Constraints.splitFromType :: Ty l -> (con, Ty l))
   attribution
     TypeCheck{}
     (_, AST.FixityDeclaration associativity precedence names)
@@ -604,6 +612,38 @@ instance (Abstract.Haskell l,
     =
     (AG.Synthesized mempty,
      AST.FixityDeclaration associativity precedence names)
+  attribution
+    t
+    (_, AST.InstanceDeclaration vars _ _ methods)
+    (AG.Inherited (env, attributes),
+     AST.InstanceDeclaration _ (AG.Synthesized contextSyn) (AG.Synthesized lhsSyn) methodSyns)
+    =
+    (AG.Synthesized declSyn,
+     AST.InstanceDeclaration
+      (AG.Inherited . (`forkFresh` forkFresh 'v' env') <$> (ZipList ['a' ..] <* vars))
+      (AG.Inherited contextEnv)
+      (AG.Inherited lhsEnv)
+      methodEnvs)
+    where
+      env' = extendWith attributes.initial env
+      contextEnv = forkFresh 'x' env'
+      lhsEnv = forkFresh 's' env'
+      -- TODO: check the inferred method types
+      (_methodBindings, methodEnvs) = whereAttribution t methods env' methodSyns
+      declSyn = DeclarationAttributes{
+        initial = mempty,
+        declared = mempty,
+        inferred = LocalTypeMap{
+            typeBindings = mempty,
+            valueBindings = mempty,
+            errors = case contextSyn *> (() <$ lhsSyn) of
+                Failure err -> toList err
+                Success{} -> []},
+        constraints = Constraints.fromInstances instances}
+      instances = case (contextSyn, lhsSyn) of
+        (Success (context, _con), Success (name, args@(_:_)))
+          -> Map.singleton name [Instance context $ foldl1 ApplyType args]
+        _ -> mempty
   attribution
     t
     (_, AST.ClassDeclaration _ _ wheres)
@@ -628,17 +668,27 @@ instance (Abstract.Haskell l,
         _ -> mempty
       declSyn =
         DeclarationAttributes{
-          initial = bindings,
+          initial = initialBindings,
           declared = bindings,
           inferred = bindings,
-          constraints = foldMap snd contextSyn}
+          constraints = foldMap snd contextSyn <> Constraints.fromSuperclasses superclasses}
         <> foldMap AG.syn whereSyns
+      -- TODO: MPTCs
+      superclasses = case (contextSyn, classSyn) of
+        (Success (context, _con), Success (name, (parameter, _inferred, _kind) : _))
+          -> Map.singleton (Abstract.unqualifiedName name) (Class context parameter)
+        _ -> mempty
       bindings = LocalTypeMap{
         typeBindings = lhsClassBinding,
         valueBindings = mempty,
         errors = case contextSyn *> classSyn of
             Failure err -> toList err
             Success{} -> []}
+      initialBindings = LocalTypeMap{
+        typeBindings = foldMap (\(name, _args)-> Map.singleton name $ ConstructorType $ Abstract.unqualifiedName name)
+                               classSyn,
+        valueBindings = mempty,
+        errors = mempty}
       classType (_name, _inferred, Just kind) rhs = FunctionType (kind) (rhs)
       classType (_name, _inferred, Nothing) rhs = FunctionType (typeKind) (rhs)
 
@@ -675,10 +725,37 @@ instance (Abstract.Haskell l,
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
           Abstract.QualifiedName l ~ AST.QualifiedName l,
-          Abstract.Type l ~ AST.Type l) =>
+          Abstract.Type l ~ AST.Type l,
+          Abstract.Kind l ~ AST.Type l,
+          Abstract.ClassInstanceLHS l ~ AST.ClassInstanceLHS l) =>
          AG.At (TypeCheck l pos s con) (AST.ClassInstanceLHS l l) where
   attribution TypeCheck{} (_, AST.TypeClassInstanceLHS name _) (AG.Inherited env, AST.TypeClassInstanceLHS _ typeSyn) =
-    (AG.Synthesized $ Success (), AST.TypeClassInstanceLHS name (AG.Inherited env))
+    (AG.Synthesized $ (,) name . pure <$> AG.syn typeSyn, AST.TypeClassInstanceLHS name (AG.Inherited env))
+  attribution TypeCheck{} (_, AST.ClassReferenceInstanceLHS name) (AG.Inherited env, _) =
+    (AG.Synthesized $ Success (name, []), AST.ClassReferenceInstanceLHS name)
+  attribution
+    TypeCheck{}
+    (_, AST.InfixTypeClassInstanceLHS _ name _)
+    (AG.Inherited env, AST.InfixTypeClassInstanceLHS leftSyn _ rightSyn)
+    =
+    (AG.Synthesized $ (\left right-> (name, [left, right])) <$> AG.syn leftSyn <*> AG.syn rightSyn,
+     AST.InfixTypeClassInstanceLHS (AG.Inherited $ forkFresh 'l' env) name (AG.Inherited $ forkFresh 'r' env))
+  attribution
+    TypeCheck{}
+    (_, AST.ClassInstanceLHSApplication{})
+    (AG.Inherited env, AST.ClassInstanceLHSApplication lhsSyn argSyn)
+    =
+    (AG.Synthesized $ apply <$> AG.syn lhsSyn <*> AG.syn argSyn,
+     AST.ClassInstanceLHSApplication (AG.Inherited $ forkFresh 'l' env) (AG.Inherited $ forkFresh 'a' env))
+    where apply (name, args) arg = (name, args <> [arg])
+  attribution
+    TypeCheck{}
+    (_, AST.ClassInstanceLHSKindApplication{})
+    (AG.Inherited env, AST.ClassInstanceLHSKindApplication lhsSyn _kindSyn)
+    =
+    -- the kind an instance head is applied to says nothing about which types it covers
+    (AG.Synthesized $ AG.syn lhsSyn,
+     AST.ClassInstanceLHSKindApplication (AG.Inherited $ forkFresh 'l' env) (AG.Inherited $ forkFresh 'k' env))
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
@@ -1374,8 +1451,12 @@ instance (Abstract.Haskell l,
           ConstraintCollection con,
           Constraints.Language con ~ l) =>
          AG.At (TypeCheck l pos s con) (AST.Constructor l l) where
+  -- TODO: Distinguish between a constructor in an expression and in a type
   attribution TypeCheck{} (i, AST.ConstructorReference name) (AG.Inherited env, _) =
-    (AG.Synthesized $ placeError i $ valueReferenceAttribution env name, AST.ConstructorReference name)
+    (AG.Synthesized $ case valueReferenceAttribution env name of
+        Success typeCon -> Success typeCon
+        Failure _ -> Success (ConstructorType name, mempty),
+     AST.ConstructorReference name)
   attribution TypeCheck{} (i, AST.EmptyListConstructor) (AG.Inherited env, _) =
     (AG.Synthesized $ Success (ListType $ TypeVariable $ freshTV env, mempty),
      AST.EmptyListConstructor)
@@ -1513,9 +1594,17 @@ instance (Abstract.Haskell l,
         let constraint = [ClassConstraint name ty]
         in (constraint, Constraints.fromContext constraint),
      AST.ClassConstraint name (AG.Inherited env))
-  -- a constraint given as a bare type, which the checker has no representation for
-  attribution TypeCheck{} (i, AST.TypeConstraint{}) (AG.Inherited env, AST.TypeConstraint _) =
-    (AG.Synthesized $ placeError i $ Failure UnsupportedType, AST.TypeConstraint $ AG.Inherited env)
+  attribution TypeCheck{} (i, AST.TypeConstraint{}) (AG.Inherited env, AST.TypeConstraint (AG.Synthesized tySyn)) =
+    (AG.Synthesized $ bindValidation tySyn classConstraint,
+     AST.TypeConstraint $ AG.Inherited env)
+    where classConstraint t = case applicationSpine t of
+            (ConstructorType name, [arg]) -> Success ([constraint], Constraints.fromContext [constraint])
+              where constraint = ClassConstraint name arg
+            (ConstructorType name, _:_) -> placeError i $ Failure $ MultiParamClass name
+            _ -> placeError i (Failure UnsupportedType)
+          applicationSpine = spineOf []
+            where spineOf args (ApplyType f arg) = spineOf (arg : args) f
+                  spineOf args t = (t, args)
   attribution
     TypeCheck{}
     (_, AST.TypeEquality{})
@@ -1627,8 +1716,11 @@ referenceAttribution isValue env name
       Nothing -> Failure $ UnknownTypeVariable name
     where concrete (ForallType vars (ConstrainedType context body)) =
             foldr replace (body, Constraints.fromContext context) vars
+          concrete t@(ConstrainedType context body) =
+            foldr replaceVariable (body, Constraints.fromContext context) (List.nub $ freeVariableList t)
           concrete t = (t, mempty)
-          replace (TyVarBinding _ name _) typeCon = replaceFresh Constraints.replaceVar env name typeCon
+          replace (TyVarBinding _ name _) = replaceVariable name
+          replaceVariable name typeCon = replaceFresh Constraints.replaceVar env name typeCon
 
 placeError :: (pos, s, pos) -> Validation (TypeError l con) a -> Validation (TypeErrors l pos con) a
 placeError (pos, _, _) (Failure err) = Failure $ (pos, err) :| []
