@@ -219,7 +219,9 @@ expressionTests infer = [
       expression infer "Just {left = True}" typeError,
       -- the fields the wildcard stands for go unchecked, the explicit ones do not
       expression infer "MkPair {left = True, ..}" "Pair",
-      expression infer "MkPair {left = 'a', ..}" typeError],
+      expression infer "MkPair {left = 'a', ..}" typeError,
+      -- a record constructor can be used as a regular constructor
+      expression infer "MkPair True" "Int -> Pair"],
    -- The instances are supplied by the caller, see 'testInstances'.
    testGroup "instances" [
       expression infer "isShowable 'x'" "Prelude.Bool",
