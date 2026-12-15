@@ -153,6 +153,45 @@ declarationTests infer = [
        "tally :: Eq a => a -> a", "tally x = x",
        "f :: a -> a", "f x = tally x"]
       "f, tally",
+   declarations infer "a method of the type the class declares for it"
+      ["class Eq a where",
+       "   eq :: a -> a",
+       "instance Eq [a] where",
+       "   eq x = x"]
+      "eq",
+   declarations infer "a method of a type the class declares no method of"
+      ["class Eq a where",
+       "   eq :: a -> a",
+       "instance Eq [a] where",
+       "   eq x = [x]"]
+      typeError,
+   declarations infer "a method whose body wants the context the instance declares"
+      ["class Eq a where", "   eq :: a -> a",
+       "class Eq a => Ord a",
+       "rank :: Ord a => a -> a", "rank x = x",
+       "instance Ord a => Eq a where",
+       "   eq x = rank x"]
+      "eq, rank",
+   declarations infer "a method whose body wants a context the instance does not declare"
+      ["class Eq a where", "   eq :: a -> a",
+       "class Eq a => Ord a",
+       "rank :: Ord a => a -> a", "rank x = x",
+       "instance Eq a where",
+       "   eq x = rank x"]
+      typeError,
+   -- every method is held to the class, not only the first one
+   declarations infer "a later method of a type the class declares no method of"
+      ["class Eq a where", "   eq :: a -> a", "   ne :: a -> a",
+       "instance Eq [a] where", "   eq x = x", "   ne x = [x]"]
+      typeError,
+   declarations infer "methods all of the types the class declares for them"
+      ["class Eq a where", "   eq :: a -> a", "   ne :: a -> a",
+       "instance Eq [a] where", "   eq x = x", "   ne x = x"]
+      "eq, ne",
+   declarations infer "a method whose body is ill-typed in itself"
+      ["class Eq a where", "   eq :: a -> a",
+       "instance Eq [a] where", "   eq x = x x"]
+      typeError,
    declarations infer "an instance whose own context is wanted in turn"
       ["class Eq a", "instance Eq a => Eq [a]",
        "tally :: Eq a => a -> a", "tally x = x",

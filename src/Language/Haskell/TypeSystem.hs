@@ -630,7 +630,7 @@ instance (Abstract.Haskell l,
      AST.FixityDeclaration associativity precedence names)
   attribution
     t
-    (_, AST.InstanceDeclaration vars _ _ methods)
+    ((pos, _, _), AST.InstanceDeclaration vars _ _ methods)
     (AG.Inherited (env, attributes),
      AST.InstanceDeclaration _ (AG.Synthesized contextSyn) (AG.Synthesized lhsSyn) methodSyns)
     =
@@ -641,21 +641,51 @@ instance (Abstract.Haskell l,
       (AG.Inherited lhsEnv)
       methodEnvs)
     where
-      env' = extendWith attributes.initial env
+      env' = extendWith attributes.declared env
       contextEnv = forkFresh 'x' env'
       lhsEnv = forkFresh 's' env'
-      -- TODO: check the inferred method types
-      (_methodBindings, methodEnvs) = whereAttribution t methods env' methodSyns
+      ((methodBindings, _methodCon), methodEnvs) = whereAttribution t methods env' methodSyns
       declSyn = DeclarationAttributes{
         initial = mempty,
         declared = mempty,
         inferred = LocalTypeMap{
             typeBindings = mempty,
             valueBindings = mempty,
-            errors = case contextSyn *> (() <$ lhsSyn) of
+            errors = methodBindings.errors <> case contextSyn *> (() <$ lhsSyn) of
                 Failure err -> toList err
-                Success{} -> []},
+                Success{} -> methodErrors},
         constraints = Constraints.fromInstances instances}
+      -- Every method is inferred on its own and then held to the type the class declares for it, instantiated at
+      -- the head of this declaration, with the declared context to rely on. TODO: the instance's own variables
+      -- are not rigid, so a method narrower than the class declares passes for one that fits.
+      methodErrors = case (contextSyn, lhsSyn) of
+        (Success (context, _con), Success (className, args@(_:_)))
+          -> Map.foldMapWithKey (checkMethod className (foldl1 ApplyType args) context) methodBindings.valueBindings
+        _ -> []
+      checkMethod className headType context name inferredType =
+        case classMethodType className headType name of
+          -- TODO: a name the class declares no method of is an error of its own
+          Nothing -> []
+          Just declaredType
+            -- the variables of the method's scheme are fresh to it, so they can be unified as they stand
+            | (inferredCon, t) <- Constraints.splitFromType (unquantified inferredType),
+              let wanted = inferredCon <> Constraints.unify t declaredType,
+              (residual, _bindings, mismatches) <-
+                Constraints.simplify (globalConstraints env <> attributes.constraints)
+                                     (Constraints.fromContext context)
+                                     wanted
+            , undischarged <- fst (Constraints.toContext residual)
+            -> [(pos, mismatch) | mismatch <- mismatches]
+               <> [(pos, UndeclaredContext name undischarged) | not (null undischarged)]
+      -- the type the class declares for the method, at the type this declaration instantiates the class at
+      unquantified (ForallType _ t) = t
+      unquantified t = t
+      classMethodType className headType name =
+        case Map.lookup (Abstract.unqualifiedName name) env'.bindings.valueBindings of
+          Just (ForallType [TyVarBinding _ parameter _] (ConstrainedType classContext t))
+            | ClassConstraint className (TypeVariable parameter) `elem` classContext
+            -> Just $ substituteTypeVariables (Map.singleton parameter headType) t
+          _ -> Nothing
       instances = case (contextSyn, lhsSyn) of
         (Success (context, _con), Success (name, args@(_:_)))
           -> Map.singleton name [Instance context $ foldl1 ApplyType args]
@@ -688,7 +718,22 @@ instance (Abstract.Haskell l,
           declared = bindings,
           inferred = bindings,
           constraints = foldMap snd contextSyn <> Constraints.fromSuperclasses superclasses}
-        <> foldMap AG.syn whereSyns
+        <> quantifyMethods (foldMap AG.syn whereSyns)
+      -- Outside the class, a method's type is the one its signature declares, quantified over the class's
+      -- parameter and constrained by the class. Inside it, where a default implementation is checked against the
+      -- signature, it is the declared type alone.
+      quantifyMethods atts = atts{declared = quantified atts.declared, inferred = quantified atts.inferred}
+        where quantified m = setLocalValues (quantifyMethod <$> m.valueBindings) m
+      quantifyMethod t = case classSyn of
+        Success (name, (parameter, _inferred, _kind) : _)
+          | (methodContext, methodType) <- splitContext t
+          -> ForallType [TyVarBinding False parameter Nothing]
+             $ ConstrainedType (ClassConstraint (Abstract.unqualifiedName name) (TypeVariable parameter)
+                                : methodContext)
+                               methodType
+        _ -> t
+      splitContext (ConstrainedType context t) = first (context <>) (splitContext t)
+      splitContext t = ([], t)
       -- TODO: MPTCs
       superclasses = case (contextSyn, classSyn) of
         (Success (context, _con), Success (name, (parameter, _inferred, _kind) : _))
