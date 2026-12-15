@@ -547,8 +547,10 @@ instance (Abstract.Haskell l,
             typeBindings = Map.singleton tv typeKind,
             valueBindings = globalBindings,
             errors = mempty},
-        inferred = inheritance.declared <> simplifiedBindings,
-        constraints = synConstraints}
+        inferred = simplifiedBindings <> ownDeclared,
+        constraints = Constraints.generalizeOver generalizedVariables synConstraints}
+      ownDeclared =
+        setLocalValues (inheritance.declared.valueBindings `Map.intersection` globalBindings) inheritance.declared
       synConstraints = mconcat [
         lhsAssignment,
         Map.foldMapWithKey unifyWithDeclared globalBindings,
@@ -561,15 +563,17 @@ instance (Abstract.Haskell l,
       abstract patVar rhsType = FunctionType (TypeVariable patVar) (rhsType)
       EquationLHSAttributes{lhsTypeName, argTypeNames, globalBindings, localBindings,
                             constraints = lhsCon} = lhsSyn
-      simplifiedBindings = case Map.foldMapWithKey simplify globalBindings of
-        Success valueTypes -> LocalTypeMap{
+      (simplifiedBindings, generalizedVariables) = case Map.foldMapWithKey simplify globalBindings of
+        Success (valueTypes, generalized) -> (LocalTypeMap{
           typeBindings = mempty,
           valueBindings = valueTypes,
-          errors = mempty}
-        Failure errors -> LocalTypeMap{
+          errors = mempty},
+          generalized)
+        Failure errors -> (LocalTypeMap{
           typeBindings = mempty,
           valueBindings = mempty,
-          errors = [(pos, err) | err <- errors]}
+          errors = [(pos, err) | err <- errors]},
+          mempty)
       simplify name t = case Map.lookup name inheritance.declared.valueBindings of
         Nothing -> simplifyUndeclared name t
         Just declaredType
@@ -579,22 +583,34 @@ instance (Abstract.Haskell l,
                   Constraints.simplify (globalConstraints env <> inheritance.constraints) con' synConstraints
             -> if null mismatches
                then case fst $ Constraints.toContext con'' of
-                      [] -> Success mempty
+                      [] -> Success (mempty, mempty)
                       context -> Failure [UndeclaredContext name context]
                else Failure mismatches
       simplifyUndeclared name t =
-        let (con', bindings, mismatches) =
+        let (residual, bindings, mismatches) =
               Constraints.simplify (globalConstraints env <> inheritance.constraints) mempty synConstraints
-            t' = substituteTypeVariables bindings t
-            renamings = Constraints.canonicalNameMap con'
-            con'' = Constraints.renameTypeVariables renamings con'
-            t'' = substituteTypeVariables (TypeVariable <$> renamings) t'
-            con''' = Constraints.filterRelevant (freeVariables t'') con''
+            resolved = substituteTypeVariables bindings
+            freeResolved = freeVariables . resolved
+            t' = resolved t
+            scopeVariables =
+              foldMap freeResolved env.bindings.valueBindings
+              <> foldMap freeResolved (inheritance.declared.valueBindings `Map.difference` globalBindings)
+            generalized = freeVariables t' `Set.difference` scopeVariables
+            scheme = [c | c <- fst (Constraints.toContext residual),
+                          not $ Set.disjoint generalized $ constraintVariables c]
+            -- the variables of the constraints before the solution, of those that the solution maps into the
+            -- generalized ones
+            generalizedOriginals =
+              Set.filter ((`Set.isSubsetOf` generalized) . freeResolved . TypeVariable)
+              $ foldMap constraintVariables $ fst $ Constraints.toContext synConstraints
         in if null mismatches
-           then Success
-                $ Map.singleton name
-                $ ConstrainedType (fst $ Constraints.toContext con'') (t')
+           then Success (Map.singleton name
+                         $ ForallType [TyVarBinding False v Nothing | v <- Set.toList generalized]
+                         $ ConstrainedType scheme t',
+                         generalizedOriginals)
            else Failure mismatches
+      constraintVariables (ClassConstraint _ arg) = freeVariables arg
+      constraintVariables (TypeEquality left right) = freeVariables left <> freeVariables right
       lhsEnv = extendWith inheritance.declared $ forkFresh 'l' env
       rhsEnv = forkFresh 'r' $ extendWith (whereBindings <> localBindings <> inheritance.declared) env
       ((whereBindings, whereCon), whereEnvs) =

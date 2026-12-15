@@ -40,6 +40,8 @@ class Monoid con => ConstraintCollection con where
   toContext :: con -> ([TyConstraint (Language con)], con)
   replaceVar :: AST.Name (Language con) -> AST.Name (Language con) -> con -> con
   filterRelevant :: Set (AST.Name (Language con)) -> con -> con
+  -- | Drops the class constraints involving the given type variables.
+  generalizeOver :: Set (AST.Name (Language con)) -> con -> con
   canonicalNameMap :: con -> Map (AST.Name (Language con)) (AST.Name (Language con))
   renameTypeVariables :: Map (AST.Name (Language con)) (AST.Name (Language con)) -> con -> con
   -- | Solves the wanted constraints, relying on the given ones. Returns the constraints left unsolved, the bindings
@@ -128,6 +130,11 @@ instance (Show pos,
         instances = instances,
         superclasses = superclasses}
   filterRelevant = filterDefaultRelevant
+  generalizeOver = \vars con->
+    let tangled t = let free = freeVariables t in not (Set.null free) && free `Set.isSubsetOf` vars
+        notNull [] = Nothing
+        notNull xs = Just xs
+    in con{classes = Map.mapMaybe (notNull . filter (not . tangled)) con.classes}
   canonicalNameMap = canonicalDefaultNameMap
   renameTypeVariables = renameTypeVariablesDefault
   simplify = \global given wanted->

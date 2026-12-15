@@ -191,6 +191,20 @@ expressionTests infer = [
       expression infer "(\\x -> x) (\\y -> y)" "a -> a",
       expression infer "let f x = x in f" "a -> a",
       expression infer "(1, \"a\")" "Prelude.Num a => (a, Prelude.String)"],
+   -- A local binding is generalized over the type variables that are its own, and only those.
+   testGroup "let-polymorphism" [
+      expression infer "let f x = x in (f 'c', f True)" "(Prelude.Char, Prelude.Bool)",
+      -- the type of y belongs to the lambda around the binding, not to f
+      expression infer "\\y -> let f x = y in f 'c'" "a -> a",
+      expression infer "\\y -> let f x = (x, y) in (f 'c', f True)" "a -> ((Prelude.Char, a), (Prelude.Bool, a))",
+      expression infer "\\y -> let g = not y in y" "Prelude.Bool -> Prelude.Bool",
+      -- a generalized constraint is put up by every use, and not by the binding once more
+      expression infer "let right = 4 in right" "Prelude.Num a => a",
+      expression infer "let f x = [x, 1] in f" "Prelude.Num a => a -> [a]",
+      -- a constraint on a variable of the enclosing scope stays with the scope
+      expression infer "\\y -> let f x = [x, y] in f 1" "Prelude.Num a => a -> [a]",
+      -- there is no monomorphism restriction, so a binding without arguments is generalized too
+      expression infer "let n = 4 in (n, n)" "(Prelude.Num a, Prelude.Num b) => (a, b)"],
    testGroup "patterns" [
       expression infer "\\(x, y) -> x" "(a, b) -> a",
       expression infer "\\[x] -> x" "[a] -> a",
