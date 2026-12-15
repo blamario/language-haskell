@@ -1562,10 +1562,7 @@ instance (Abstract.Haskell l,
     (AG.Synthesized $ TupleType . nonEmptyItems <$> traverse AG.syn itemSyns,
      AST.TupleType (AG.Inherited . (`forkFresh` env) <$> (ZipNonEmpty ('a' :| ['b' ..]) <* items)))
   attribution TypeCheck{} (_, AST.TypeVariable name) (AG.Inherited env, _) =
-    (AG.Synthesized $ case typeReferenceAttribution env (Abstract.unqualifiedName name) of
-        Success (t, con) -> Success t
-        Failure _ -> Success $ TypeVariable name,
-     AST.TypeVariable name)
+    (AG.Synthesized $ Success $ TypeVariable name, AST.TypeVariable name)
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
