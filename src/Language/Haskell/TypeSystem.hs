@@ -5,6 +5,20 @@
 
 -- | Type system, OutsideIn(X) formulated as an attribute grammar
 
+-- The comments in this module and in "Language.Haskell.TypeSystem.Constraints" and
+-- "Language.Haskell.TypeSystem.Type" cite the sections, figures, and rules of the following works:
+--
+-- [Outside In] Dimitrios Vytiniotis, Simon Peyton Jones, Tom Schrijvers, and Martin Sulzmann.
+--   /OutsideIn(X): Modular type inference with local assumptions./ Journal of Functional Programming 21(4–5),
+--   2011. The section and figure numbers follow the version of 24 March 2011,
+--   <https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/jfp-outsidein.pdf>
+--
+-- [Typing Haskell in Haskell] Mark P. Jones. /Typing Haskell in Haskell./ Haskell Workshop, 1999; the section
+--   numbers follow the revised version of November 2000, <https://web.cecs.pdx.edu/~mpj/thih/>
+--
+-- [Haskell 2010] Simon Marlow (editor). /Haskell 2010 Language Report./ 2010,
+--   <https://www.haskell.org/onlinereport/haskell2010/>
+
 module Language.Haskell.TypeSystem (
   checkExpression, checkModule,
   TypeMap(..), LocalTypeMap(..), TypeErrors) where
@@ -171,6 +185,7 @@ checkExpression extensions typeBindings valueBindings instances superclasses e@(
           freshVarPrefix = "a",
           constraints = mempty}
         transformation = AG.Knit (TypeCheck{extensions} :: TypeCheck l pos s con)
+        -- Outside In §3.5.3, Figure 7, Bind rule, with Qgiven = ε
         solveType (t, con) = case Constraints.simplify (globalConstraints env) mempty con of
           (con', bindings, [])
             | solved <- substituteTypeVariables bindings t,
@@ -223,6 +238,7 @@ instance Monoid (LocalTypeMap l pos con) where
 data TypeEnv l pos con = TypeEnv{
   freshVarPrefix :: String,
   bindings :: TypeMap l pos con,
+  -- Outside In §3.1, Figure 1, top-level axiom schemes Q
   -- | the instances the constraint solver can discharge the class constraints with. Unlike the bindings they are
   -- not scoped by name, so they are kept apart from them.
   instances :: InstanceEnvironment l,
@@ -419,6 +435,7 @@ instance (Abstract.Haskell l,
             freshVarPrefix = mempty,
             constraints = mempty}
           (bodySyn, bodyEnvs) = whereAttribution t declarations importedEnv bodySyns
+          -- a stand-in for Outside In §3.5.3, Figure 7, Bind rule: the constraints are not simplified yet
           solve (LocalTypeMap{typeBindings= ts, valueBindings= vs}, con) = TypeMap{
             typeBindings = Map.mapKeysMonotonic Abstract.unqualifiedName (constrainType <$> ts),
             valueBindings = Map.mapKeysMonotonic Abstract.unqualifiedName (constrainType <$> vs),
@@ -453,6 +470,7 @@ instance (Abstract.Haskell l,
           (bodySyn, bodyEnvs) = whereAttribution t declarations importedEnv bodySyns
           solvedBodySyn :: LocalTypeMap l pos con
           solvedBodySyn = solve bodySyn
+          -- a stand-in for Outside In §3.5.3, Figure 7, Bind rule: the constraints are not simplified yet
           solve (LocalTypeMap{typeBindings= ts, valueBindings= vs, errors}, con) = LocalTypeMap{
             typeBindings = constrainType <$> ts,
             valueBindings = constrainType <$> vs,
@@ -510,6 +528,7 @@ instance (Abstract.Haskell l,
          AG.At (TypeCheck l pos s con) (AST.Declaration l l) where
   attribution
     TypeCheck{}
+    -- Haskell 2010 §4.4.1; Outside In §3.1, Figure 1, f ::σ = e
     (_, AST.TypeSignature names _ _)
     (AG.Inherited (env, _inheritance),
      AST.TypeSignature _ (AG.Synthesized ctxSyn) (AG.Synthesized tySyn))
@@ -533,6 +552,7 @@ instance (Abstract.Haskell l,
               errors= toList errs}
   attribution
     t@TypeCheck{}
+    -- Outside In §3.5.3, Figure 7, rules Bind and BindA; Haskell 2010 §4.4.3
     ((pos, _, _), AST.EquationDeclaration _ _ wheres)
     (AG.Inherited (env, inheritance),
      AST.EquationDeclaration (AG.Synthesized lhsSyn) (AG.Synthesized rhsSyn) whereSyns)
@@ -548,6 +568,7 @@ instance (Abstract.Haskell l,
             valueBindings = globalBindings,
             errors = mempty},
         inferred = simplifiedBindings <> ownDeclared,
+        -- Typing Haskell in Haskell §11.5, split: only the deferred predicates flow outwards
         constraints = Constraints.generalizeOver generalizedVariables synConstraints}
       ownDeclared =
         setLocalValues (inheritance.declared.valueBindings `Map.intersection` globalBindings) inheritance.declared
@@ -578,6 +599,7 @@ instance (Abstract.Haskell l,
         Nothing -> simplifyUndeclared name t
         Just declaredType
           | TypeVariable{} <- declaredType -> simplifyUndeclared name t
+          -- Outside In §3.5.3, Figure 7, BindA rule: Q ; Q ⊢simp Qwanted ∧ υ ∼ τ ⇝ ε ; θ
           | let (con', _t) = Constraints.splitFromType declaredType
                 (con'', _bindings, mismatches) =
                   Constraints.simplify (globalConstraints env <> inheritance.constraints) con' synConstraints
@@ -586,16 +608,19 @@ instance (Abstract.Haskell l,
                       [] -> Success (mempty, mempty)
                       context -> Failure [UndeclaredContext name context]
                else Failure mismatches
+      -- Outside In §3.5.3, Figure 7, Bind rule; local too, per Haskell 2010 §4.5.2, not Outside In §4.2.4, NoGen
       simplifyUndeclared name t =
         let (residual, bindings, mismatches) =
               Constraints.simplify (globalConstraints env <> inheritance.constraints) mempty synConstraints
             resolved = substituteTypeVariables bindings
             freeResolved = freeVariables . resolved
             t' = resolved t
+            -- Outside In §4.2, Figure 10, LetA rule, a#ftv(Q, Γ); Typing Haskell in Haskell §11.6.2, fixed variables
             scopeVariables =
               foldMap freeResolved env.bindings.valueBindings
               <> foldMap freeResolved (inheritance.declared.valueBindings `Map.difference` globalBindings)
             generalized = freeVariables t' `Set.difference` scopeVariables
+            -- Typing Haskell in Haskell §11.5, split: the retained predicates
             scheme = [c | c <- fst (Constraints.toContext residual),
                           not $ Set.disjoint generalized $ constraintVariables c]
             -- the variables of the constraints before the solution, of those that the solution maps into the
@@ -616,6 +641,7 @@ instance (Abstract.Haskell l,
       ((whereBindings, whereCon), whereEnvs) =
         whereAttribution t wheres (extendWith (localBindings <> inheritance.declared) env) whereSyns
       -- the declared context is a constraint to be given, not a part of the type to unify with
+      -- Outside In §3.5.3, Figure 7, BindA rule, the υ ∼ τ
       unifyWithDeclared name inferredType =
         foldMap (Constraints.unify inferredType . unconstrained)
                 (Map.lookup name inheritance.declared.valueBindings)
@@ -630,6 +656,7 @@ instance (Abstract.Haskell l,
      AST.FixityDeclaration associativity precedence names)
   attribution
     t
+    -- Haskell 2010 §4.3.2; Outside In §7.1, Figure 17, the axiom ∀a.Q ⇒ D τ it adds
     ((pos, _, _), AST.InstanceDeclaration vars _ _ methods)
     (AG.Inherited (env, attributes),
      AST.InstanceDeclaration _ (AG.Synthesized contextSyn) (AG.Synthesized lhsSyn) methodSyns)
@@ -662,6 +689,7 @@ instance (Abstract.Haskell l,
         (Success (context, _con), Success (className, args@(_:_)))
           -> Map.foldMapWithKey (checkMethod className (foldl1 ApplyType args) context) methodBindings.valueBindings
         _ -> []
+      -- Outside In §3.5.3, Figure 7, BindA rule, with the instance context as the given Q
       checkMethod className headType context name inferredType =
         case classMethodType className headType name of
           -- TODO: a name the class declares no method of is an error of its own
@@ -692,6 +720,7 @@ instance (Abstract.Haskell l,
         _ -> mempty
   attribution
     t
+    -- Haskell 2010 §4.3.1
     (_, AST.ClassDeclaration _ _ wheres)
     (AG.Inherited (env, attributes),
      AST.ClassDeclaration (AG.Synthesized contextSyn) (AG.Synthesized classSyn) whereSyns)
@@ -724,6 +753,7 @@ instance (Abstract.Haskell l,
       -- signature, it is the declared type alone.
       quantifyMethods atts = atts{declared = quantified atts.declared, inferred = quantified atts.inferred}
         where quantified m = setLocalValues (quantifyMethod <$> m.valueBindings) m
+      -- Haskell 2010 §4.3.1, a class method's type ∀u,w. (C u, cx) ⇒ t
       quantifyMethod t = case classSyn of
         Success (name, (parameter, _inferred, _kind) : _)
           | (methodContext, methodType) <- splitContext t
@@ -735,6 +765,7 @@ instance (Abstract.Haskell l,
       splitContext (ConstrainedType context t) = first (context <>) (splitContext t)
       splitContext t = ([], t)
       -- TODO: MPTCs
+      -- Typing Haskell in Haskell §7.2, Class Environments, addClass
       superclasses = case (contextSyn, classSyn) of
         (Success (context, _con), Success (name, (parameter, _inferred, _kind) : _))
           -> Map.singleton (Abstract.unqualifiedName name) (Class context parameter)
@@ -1065,6 +1096,7 @@ instance (Abstract.Haskell l,
          AG.At (TypeCheck l pos s con) (AST.Expression l l) where
   attribution
     TypeCheck{}
+    -- Outside In §3.5.1, Figure 6, App rule
     (_, AST.ApplyExpression{})
     (AG.Inherited env, AST.ApplyExpression (AG.Synthesized tc1) (AG.Synthesized tc2))
     =
@@ -1078,6 +1110,7 @@ instance (Abstract.Haskell l,
           var = TypeVariable (freshTV env)
   attribution
     TypeCheck{}
+    -- Outside In §3.5.1, Figure 6, Case rule; Haskell 2010 §3.13
     (i, AST.CaseExpression _ cases)
     (AG.Inherited env,
      AST.CaseExpression (AG.Synthesized scrutineeSyn) caseSyns) =
@@ -1093,6 +1126,7 @@ instance (Abstract.Haskell l,
               Constraints.unify scrutineeType lhsTy <> Constraints.unify caseType rhsTy <> caseCon
   attribution
     TypeCheck{extensions}
+    -- Haskell 2010 §3.6
     (i, AST.ConditionalExpression{})
     (AG.Inherited env,
      AST.ConditionalExpression (AG.Synthesized condSyn) (AG.Synthesized trueSyn) (AG.Synthesized falseSyn)) =
@@ -1137,6 +1171,7 @@ instance (Abstract.Haskell l,
     where (syn, inh) = doAttribution extensions env bodySyn
   attribution
     TypeCheck{}
+    -- Outside In §3.5.1, Figure 6, App rule, twice; Haskell 2010 §3.4
     (_, AST.InfixExpression{})
     (AG.Inherited env, AST.InfixExpression (AG.Synthesized lSyn) (AG.Synthesized opSyn) (AG.Synthesized rSyn))
     =
@@ -1183,6 +1218,7 @@ instance (Abstract.Haskell l,
       leftArgType = TypeVariable $ freshTV $ forkFresh 'l' env
   attribution
     TypeCheck{}
+    -- Outside In §3.5.1, Figure 6, Abs rule; Haskell 2010 §3.3
     ((start, _, end), AST.LambdaExpression patterns _)
     (AG.Inherited env, AST.LambdaExpression patSyns (AG.Synthesized bodySyn))
     =
@@ -1206,6 +1242,7 @@ instance (Abstract.Haskell l,
         $ foldMap (\(AG.Synthesized (_, LocalTypeMap{valueBindings}, _)) -> Sum 1 <$ valueBindings) patSyns
   attribution
     t@TypeCheck{}
+    -- Outside In §5.4, Figure 13, Let rule, but generalizing per Haskell 2010 §4.5.2; Haskell 2010 §3.12
     ((start, _, end), AST.LetExpression bindings _)
     (AG.Inherited env, AST.LetExpression bindSyns (AG.Synthesized bodySyn))
     =
@@ -1229,6 +1266,7 @@ instance (Abstract.Haskell l,
             alternativeCon <> Constraints.unify argType lhsType <> Constraints.unify resultType rhsType
   attribution
     TypeCheck{extensions}
+    -- Haskell 2010 §3.11
     (_, AST.ListComprehension _ qualifiers)
     (AG.Inherited env, AST.ListComprehension (AG.Synthesized bodySyn) qualifierSyns)
     =
@@ -1245,6 +1283,7 @@ instance (Abstract.Haskell l,
           bodyScope :| qualifierScopes  = statementAttribution env qualifiers qualifierSyns
           qualifierEnvs = ZipNonEmpty $ NonEmpty.fromList $ reverse qualifierScopes
           bodyEnv = forkFresh 'x' bodyScope
+  -- Haskell 2010 §3.7
   attribution TypeCheck{} (i, AST.ListExpression items) (AG.Inherited env, AST.ListExpression itemSyns) =
     (AG.Synthesized unified, AST.ListExpression $ AG.Inherited <$> itemEnvs)
     where
@@ -1269,12 +1308,14 @@ instance (Abstract.Haskell l,
           -- a pattern guard matches the type of its pattern, a boolean guard is a Bool
           guardCon _ (Just lhsType) rhsType = Constraints.unify rhsType lhsType
           guardCon _ Nothing rhsType = Constraints.unify rhsType (preludeType extensions "Bool")
+  -- Haskell 2010 §3.4, negate, hence Num
   attribution TypeCheck{extensions} (_, AST.Negate) (AG.Inherited env, _) =
     (AG.Synthesized $ Success (FunctionType (ty) (ty), con), AST.Negate)
     where ty = TypeVariable $ freshTV env
           con = Constraints.fromContext [ClassConstraint (preludeName extensions "Num") ty]
   attribution
     TypeCheck{}
+    -- Haskell 2010 §3.15.2 and §3.15.3
     (i, AST.RecordExpression _ fields)
     (AG.Inherited env, AST.RecordExpression (AG.Synthesized headSyn) fieldSyns)
     =
@@ -1316,10 +1357,12 @@ instance (Abstract.Haskell l,
           Ap projectionCon = foldMap Ap (zipWith3 project (toList fieldNames) steps (tail steps))
           project fieldName from to =
             placeError i $ recordFieldConstraint env from (Abstract.unqualifiedName fieldName) to
+  -- Outside In §3.5.1, Figure 6, VarCon rule
   attribution TypeCheck{} (i, AST.ReferenceExpression var) (AG.Inherited env, _) =
     (AG.Synthesized $ placeError i $ valueReferenceAttribution env var, AST.ReferenceExpression var)
   attribution
     TypeCheck{extensions}
+    -- Haskell 2010 §3.10, enumFrom and friends, hence Enum
     (_, AST.SequenceExpression _ step to)
     (AG.Inherited env, AST.SequenceExpression (AG.Synthesized fromSyn) stepSyn toSyn)
     =
@@ -1337,6 +1380,7 @@ instance (Abstract.Haskell l,
           alignWith fromType (t, con) = con <> Constraints.unify fromType t
   attribution
     TypeCheck{}
+    -- Haskell 2010 §3.8
     (_, AST.TupleExpression items)
     (AG.Inherited env, AST.TupleExpression itemSyns)
     =
@@ -1349,6 +1393,7 @@ instance (Abstract.Haskell l,
       itemTypeCons = traverse AG.syn itemSyns
   attribution
     TypeCheck{}
+    -- Haskell 2010 §3.16; Outside In §5.4, Figure 13, LetA rule, the monomorphic annotation
     (_, AST.TypedExpression{})
     (AG.Inherited env, AST.TypedExpression (AG.Synthesized eSyn) (AG.Synthesized tSyn))
     =
@@ -1381,10 +1426,12 @@ instance (Abstract.Haskell l,
           ConstraintCollection con,
           Constraints.Language con ~ l) =>
          AG.At (TypeCheck l pos s con) (AST.Value l l) where
+  -- Haskell 2010 §3.2, fromInteger, hence Num
   attribution TypeCheck{extensions} (_, AST.IntegerLiteral n) (AG.Inherited env, _) =
     (AG.Synthesized $ Success (ty, con), AST.IntegerLiteral n)
     where ty = TypeVariable $ freshTV env
           con = Constraints.fromContext [ClassConstraint (preludeName extensions "Num") ty]
+  -- Haskell 2010 §3.2, fromRational, hence Fractional
   attribution TypeCheck{extensions} (_, AST.FloatingLiteral r) (AG.Inherited env, _) =
     (AG.Synthesized $ Success (ty, con), AST.FloatingLiteral r)
     where ty = TypeVariable $ freshTV env
@@ -1472,6 +1519,7 @@ instance (Abstract.Haskell l,
                           Success t -> Constraints.assignType (patternTypeName $ AG.syn patSyn) t),
      AST.TypedPattern (AG.Inherited $ forkFresh 'p' env) (AG.Inherited $ forkFresh 't' env))
   attribution TypeCheck{}
+    -- Outside In §3.5.1, Figure 6, Case rule, Ki : ∀a.υi → T a; Haskell 2010 §3.17
     (_, AST.ConstructorPattern _ typeApps args)
     (AG.Inherited env, AST.ConstructorPattern (AG.Synthesized consSyn) _ argSyns)
     =
@@ -1513,6 +1561,7 @@ instance (Abstract.Haskell l,
           Constraints.Language con ~ l) =>
          AG.At (TypeCheck l pos s con) (AST.Constructor l l) where
   -- TODO: Distinguish between a constructor in an expression and in a type
+  -- Outside In §3.5.1, Figure 6, VarCon rule, for a constructor K
   attribution TypeCheck{} (i, AST.ConstructorReference name) (AG.Inherited env, _) =
     (AG.Synthesized $ case valueReferenceAttribution env name of
         Success typeCon -> Success typeCon
@@ -1652,6 +1701,7 @@ instance (Abstract.Haskell l,
         let constraint = [ClassConstraint name ty]
         in (constraint, Constraints.fromContext constraint),
      AST.ClassConstraint name (AG.Inherited env))
+  -- Haskell 2010 §4.1.3
   attribution TypeCheck{} (i, AST.TypeConstraint{}) (AG.Inherited env, AST.TypeConstraint (AG.Synthesized tySyn)) =
     (AG.Synthesized $ bindValidation tySyn classConstraint,
      AST.TypeConstraint $ AG.Inherited env)
@@ -1772,6 +1822,7 @@ referenceAttribution isValue env name
     case Map.lookup name env.bindings.typeBindings of
       Just t -> Success $ concrete t
       Nothing -> Failure $ UnknownTypeVariable name
+    -- Outside In §3.5.1, Figure 6, VarCon rule, [a ↦ α]τ1 and [a ↦ α]Q1
     where concrete (ForallType vars (ConstrainedType context body)) =
             foldr replace (body, Constraints.fromContext context) vars
           concrete t@(ConstrainedType context body) =
@@ -1801,6 +1852,7 @@ extendWith LocalTypeMap{typeBindings= types, valueBindings= values} env@TypeEnv{
                          valueBindings = Map.mapKeysMonotonic Abstract.unqualifiedName values <> valueBindings,
                          errors}}
 
+-- Outside In §3.1, Figure 1, top-level axiom schemes Q
 -- | The constraints that hold everywhere rather than being wanted or given by a particular expression: the
 -- instances in scope and the superclasses
 globalConstraints :: (ConstraintCollection con, Constraints.Language con ~ l) => TypeEnv l pos con -> con
@@ -1854,6 +1906,7 @@ recordFieldConstraint :: (Abstract.Haskell l, Abstract.Name l ~ AST.Name l,
                       -> AST.QualifiedName l
                       -> Ty l
                       -> Validation (TypeError l con) con
+-- Haskell 2010 §3.15.1
 recordFieldConstraint env recordType fieldName valueType = case recordTypeFields env recordType of
   Just (recordName, fields)
     | Just fieldType <- List.lookup (Binder.baseName fieldName) fields
@@ -1908,6 +1961,7 @@ doAttribution :: (Abstract.Haskell l, Abstract.Name l ~ AST.Name l,
               -> Validation (TypeErrors l pos con) (Ty l, con)
               -> (Validation (TypeErrors l pos con) (Ty l, con),
                   (StatementConstraintBuilder l pos con, TypeEnv l pos con))
+-- Haskell 2010 §3.14, hence Monad
 doAttribution extensions env bodySyn = (constrainBodyType <$> bodySyn, (statementCon, env))
   where constrainBodyType (ty, con) =
           (ty,

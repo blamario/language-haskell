@@ -6,6 +6,8 @@
 -- A 'Ty' is converted from the AST by 'fromSyntax' as the checker walks a signature, and back by 'toSyntax'
 -- once a type has been inferred and is handed out to be printed.
 
+-- The comments cite the bibliography listed in "Language.Haskell.TypeSystem".
+
 module Language.Haskell.TypeSystem.Type (
   Ty(..), TyConstraint(..), TyVarBinding(..), Instance(..), InstanceEnvironment, Class(..), ClassEnvironment,
   -- * Conversion to and from the type syntax
@@ -32,6 +34,7 @@ import Language.Haskell.Abstract qualified as Abstract
 import Language.Haskell.Extensions.Abstract qualified as Abstract (Kind, TypeVarBinding)
 import Language.Haskell.Extensions.AST qualified as AST
 
+-- Outside In §3.1, Figure 1, monotypes τ and type schemes σ ::= ∀a.Q ⇒ τ
 -- | A type, as the type system understands it
 data Ty l =
    TypeVariable (Abstract.Name l)
@@ -49,6 +52,7 @@ data Ty l =
    | GroundKind                              -- ^ the kind of an ordinary value type
    | FunctionConstructor                     -- ^ the function type constructor, @(->)@
 
+-- Outside In §3.1, Figure 1, constraints τ1 ∼ τ2, and §7.1, Figure 17, class constraints D τ
 -- | A single type constraint to build up the type context
 data TyConstraint l =
    ClassConstraint (Abstract.QualifiedName l) (Ty l)
@@ -57,6 +61,7 @@ data TyConstraint l =
 -- | A type variable bound by a @forall@, with its kind if declared and whether it is inferred
 data TyVarBinding l = TyVarBinding Bool (Abstract.Name l) (Maybe (Ty l))
 
+-- Outside In §7.1, Figure 17, class instance axiom ∀a.Q ⇒ D τ
 -- | One instance of a class, with the type and the required context. There's an implicit @forall@ binding all free
 -- variables.
 data Instance l = Instance [TyConstraint l] (Ty l)
@@ -64,6 +69,7 @@ data Instance l = Instance [TyConstraint l] (Ty l)
 -- | The instances of every class in scope, keyed by the class name
 type InstanceEnvironment l = Map (Abstract.QualifiedName l) [Instance l]
 
+-- Typing Haskell in Haskell §7.2, Class Environments (Outside In §7 leaves superclasses out)
 -- | One class declaration, reduced to what the constraint solver needs of it: the parameter the class is declared
 -- for, and the superclass context that a constraint on the class entails for whatever the parameter stands for.
 data Class l = Class [TyConstraint l] (Abstract.Name l)
@@ -201,6 +207,7 @@ contextToSyntax constraints = AST.Constraints (ZipList $ Identity . constraintTo
         constraintToSyntax (TypeEquality left right) =
           AST.TypeEquality (Identity $ toSyntax left) (Identity $ toSyntax right)
 
+-- Outside In §3.1, Figure 1, ftv(·)
 -- | The type variables free in the given type
 freeVariables :: Ord (Abstract.Name l) => Ty l -> Set (Abstract.Name l)
 freeVariables = Set.fromList . freeVariableList
@@ -231,6 +238,7 @@ freeVariableList = \case
 boundVariables :: [TyVarBinding l] -> [Abstract.Name l]
 boundVariables bindings = [name | TyVarBinding _ name _ <- bindings]
 
+-- Typing Haskell in Haskell §6, Unification and Matching, match
 -- | Matches the given type pattern against the argument type, returning the bindings of the pattern's type variables
 -- that turn the pattern into the type. The matching is one-way: a variable of the /pattern/ stands for any type, but
 -- a variable of the matched type is matched only by the same variable in the pattern.
@@ -261,6 +269,7 @@ matchType = match Map.empty
     typeConstructorName (RecordType name _) = Just name
     typeConstructorName _ = Nothing
 
+-- Typing Haskell in Haskell §5, Substitutions
 -- | Replaces every /free/ occurrence of a type variable bound by the given map with the type it is bound to, and
 -- then substitutes inside the replacement as well. A variable is never expanded within its own replacement, so a
 -- cyclic map leaves the variable in place instead of diverging.
