@@ -1,0 +1,9 @@
+parse: T7939.hs Typeable1.hs
+bind: T13988.hs T15341.hs T15568.hs T15743b.hs T15872.hs T16030.hs T7386.hs T7438a.hs T7688.hs T8449a.hs T8557.hs
+bind: T8674.hs T8917.hs T9263b.hs
+typecheck: T13643.hs T8449.hs
+broken bind: RaeBlogPost.hs T10188.hs T10432.hs T10524.hs T10604_deriving.hs T10670a.hs T11056.hs T11465a.hs T11723.hs
+broken bind: T11966.hs T11984.hs T12381.hs T12668.hs T12718.hs T12911.hs T12938.hs T12987.hs T13244.hs T13343.hs
+broken bind: T13398a.hs T13398b.hs T13435.hs T13603.hs T13658.hs T13822.hs T14058.hs T14749.hs T16326_Compile1.hs
+broken bind: T6035.hs T6118.hs T7585.hs T8985.hs T9063.hs TestTypeableBinary.hs TypeLevelVec.hs TypeableEq.hs tc269.hs
+fails typecheck: T15795a.hs T16762.hs T16762a.hs T16762c.hs T7053.hs

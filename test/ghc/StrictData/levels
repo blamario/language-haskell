@@ -1,0 +1,6 @@
+default: broken bind
+bind: T14761c.hs
+typecheck: T11414.hs
+broken typecheck: DsStrictFail.hs DsStrictWarn.hs LinearRecUpd.hs T11182.hs T11742.hs T16141.hs
+stuck after bind: T11193.hs
+      

@@ -1,0 +1,6 @@
+parse: T15361.hs T15883.hs Template.hs UnliftedNewtypesMismatchedKind.hs gadt21.hs rnfail057.hs
+bind: Gadt23_AST.hs T17384.hs
+typecheck: Ppr011.hs
+broken bind: T12425.hs T17812.hs T9858c.hs UnlGadt1.hs UnliftedNewtypesForall.hs determ004.hs gadt22.hs tcfail188.hs
+fails typecheck: BadKindVar.hs SelfDep.hs T10604_no_PolyKinds.hs T11203.hs T14174.hs T15881.hs T15881a.hs T16344.hs T16344a.hs
+fails typecheck: T7368a.hs T7645.hs tcfail122.hs

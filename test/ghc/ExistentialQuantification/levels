@@ -1,0 +1,4 @@
+parse: Boot2.hs T3736.hs tcfail179.hs
+bind: ghci030.hs lazypat.hs
+broken bind: T12064.hs T13242.hs T18638.hs T3245.hs T7797.hs ds055.hs tc228.hs
+fails typecheck: GenCannotDoRep1_0.hs T3176.hs T3468.hs tcfail086.hs tcfail099.hs tcfail125.hs tcfail152.hs

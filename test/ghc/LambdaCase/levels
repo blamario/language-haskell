@@ -1,0 +1,6 @@
+default: broken bind
+parse: FixErrorsPlugin.hs RepPolyMatch.hs T19627.hs T20768_fail.hs
+typecheck: ParserLambdaCase.hs T13087.hs Test16279.hs
+broken typecheck: EmptyCase002.hs EmptyCase003.hs EmptyCase004.hs EmptyCase005.hs EmptyCase006.hs EmptyCase007.hs
+broken typecheck: EmptyCase008.hs EmptyCase009.hs EmptyCase010.hs T14554.hs T14556.hs T7908.hs
+fails typecheck: Linear1.hs Linear7.hs

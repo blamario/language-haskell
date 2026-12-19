@@ -1,0 +1,6 @@
+default: parse
+bind: ImpSafe03.hs
+typecheck: SafeInfered03.hs
+broken bind: Check01.hs Check07.hs SafeInfered01.hs SafeInfered02.hs SafeInfered04.hs UnsafeInfered08.hs
+broken typecheck: ImpSafeOnly10.hs
+fails typecheck: ImpSafeOnly07.hs ImpSafeOnly08.hs ImpSafeOnly09.hs Mixed02.hs Mixed03.hs UnsafeInfered06.hs

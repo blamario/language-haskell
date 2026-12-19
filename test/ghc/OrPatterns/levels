@@ -1,0 +1,4 @@
+parse: Or3.hs
+broken bind: OrPatStrictness.hs
+fails typecheck: Or4.hs
+stuck after parse: Or5.hs

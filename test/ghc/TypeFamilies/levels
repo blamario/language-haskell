@@ -1,0 +1,27 @@
+parse: AssocTyDef01.hs AssocTyDef07.hs AssocTyDef09.hs B.hs C.hs C2.hs GEq1.hs Main.hs NonreducingFfiSignature.hs
+parse: Orphans.hs Ppr004.hs PprTypeSynParens.hs SimpleFail8.hs T10534.hs T12170a.hs T12406.hs T13468.hs T14000.hs
+parse: T1496.hs T18172.hs T1830_3a.hs T1897b.hs T4174.hs T5417.hs T6018Cfail.hs T6018Dfail.hs T8518.hs T9371.hs
+bind: A2.hs B1.hs B2.hs D.hs DocsInHiFile.hs F.hs GhciKinds.hs O.hs OverA.hs OverB.hs OverC.hs OverDirectThisModA.hs
+bind: OverDirectThisModB.hs OverDirectThisModC.hs OverIndirectThisModA.hs OverIndirectThisModB.hs
+bind: OverIndirectThisModD.hs OverloadedRecFldsFail10_A.hs OverloadedRecFldsFail10_B.hs OverloadedRecFldsFail10_C.hs
+bind: Simple20.hs StarBinderAnns.hs Stuff.hs T11148.hs T12386.hs T13092c_1.hs T13092c_2.hs T13092c_4.hs T13420.hs
+bind: T15012a.hs T19688.hs T3440.hs T3990.hs T5417a.hs T7102A.hs T7102B.hs T7102C.hs T8227.hs T8227a.hs T8469a.hs
+bind: T8500.hs T9580a.hs Test10307.hs tc245.hs tc251.hs
+typecheck: T13092b_2.hs T13092c_3.hs T5306.hs T8002.hs T8119.hs ghci064.hs overloadedlistsrun05.hs
+broken bind: ClassDefaultInHsBootA2.hs DerivingNewType.hs GMapAssoc.hs GMapTop.hs Proposal229f_instances.hs
+broken bind: RecDataConCPR.hs Records.hs ReducingFfiSignature.hs Refl2.hs Simple6.hs T10482a.hs T10634.hs T10642.hs
+broken bind: T11187.hs T11715.hs T12170b.hs T13083.hs T13092b_1.hs T14045b.hs T14125.hs T14396a.hs T14680.hs T15305.hs
+broken bind: T17442.hs T2435.hs T3826.hs T7643.hs T7710.hs cc015.hs overloadedlistsrun02.hs overloadedlistsrun03.hs
+broken bind: overloadedlistsrun04.hs overloadedrecfldsrun03.hs
+fails typecheck: AssocTyDef02.hs AssocTyDef03.hs AssocTyDef04.hs AssocTyDef05.hs AssocTyDef06.hs ClosedFam3.hs
+fails typecheck: ExplicitForAllFams3.hs ExplicitForAllFams4a.hs ExplicitForAllFams4b.hs GenCannotDoRep1_8.hs
+fails typecheck: GivenForallLoop.hs LocalGivenEqs2.hs NoGood.hs NoMatchErr.hs NotRelaxedExamples.hs Overlap10.hs Overlap11.hs
+fails typecheck: Overlap15.hs Overlap3.hs Overlap4.hs Overlap5.hs Overlap7.hs Overlap9.hs PolytypeDecomp.hs Roles10.hs
+fails typecheck: SimpleFail11a.hs SimpleFail11b.hs SimpleFail11c.hs SimpleFail11d.hs SimpleFail13.hs SimpleFail16.hs
+fails typecheck: SimpleFail1a.hs SimpleFail1b.hs SimpleFail2a.hs SimpleFail2b.hs SimpleFail3a.hs SimpleFail5a.hs
+fails typecheck: SimpleFail5b.hs SimpleFail6.hs SimpleFail7.hs T10817.hs T11136.hs T11450.hs T11623.hs T15761.hs T15828.hs
+fails typecheck: T16002.hs T16116b.hs T18648.hs T18869.hs T2157.hs T2544.hs T2627b.hs T2677.hs T2693.hs T2851.hs T2888.hs
+fails typecheck: T3092.hs T3208b.hs T3330c.hs T4093a.hs T4099.hs T4246.hs T5686.hs T5853.hs T6123.hs T6147.hs T7010.hs
+fails typecheck: T7175.hs T7536.hs T7788.hs T7892.hs T8034.hs T8142.hs T8155.hs T8165_fail2.hs T8368.hs T8368a.hs T8550.hs
+fails typecheck: T9167.hs T9318.hs T9433.hs T9554.hs TyFamArity1.hs TyFamArity2.hs TyFamUndec.hs ccfail005.hs
+fails typecheck: overloadedrecfldsfail08.hs

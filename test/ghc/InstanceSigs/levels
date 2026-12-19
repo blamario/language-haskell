@@ -1,0 +1,4 @@
+default: broken bind
+parse: T15703_aux.hs T16832.hs
+broken typecheck: T10041.hs T12862.hs T14451.hs T19296.hs T21973b.hs T5676.hs T9582.hs
+fails typecheck: T14450.hs T19752.hs

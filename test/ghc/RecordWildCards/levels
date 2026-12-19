@@ -1,0 +1,4 @@
+parse: HoleFitPlugin.hs PprOverloadedRecords.hs T10052.hs T15957_Fail.hs T9975a.hs
+typecheck: Ppr014.hs
+broken bind: Array.hs LintEtaExpand.hs NFSDRF.hs Sized.hs T13916_Bracket.hs dsrun015.hs overloadedrecfldsrun05.hs
+fails typecheck: T8448.hs

@@ -1,0 +1,3 @@
+default: broken bind
+parse: Test20243.hs
+broken typecheck: ds020.hs

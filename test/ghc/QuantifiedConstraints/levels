@@ -1,0 +1,7 @@
+default: broken bind
+parse: T15290a.hs T16474.hs T17458.hs T19921.hs T21006.hs
+bind: T16502.hs T18071.hs
+broken typecheck: T14735.hs T14833.hs T14835.hs T14863.hs T15244.hs T15625a.hs T16502b.hs T18432.hs T20231.hs T21037.hs
+broken typecheck: T2893.hs T2893c.hs
+fails typecheck: T15231.hs T15316.hs T15316A.hs T15334.hs T15918.hs T16245.hs T16326_Fail12.hs T17267.hs T17267a.hs T17267b.hs
+fails typecheck: T17267c.hs T17267e.hs T17332.hs T17562.hs T17563.hs T17567StupidTheta.hs

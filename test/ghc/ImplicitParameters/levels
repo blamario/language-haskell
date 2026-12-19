@@ -1,0 +1,8 @@
+parse: Ppr031.hs T21327.hs
+stuck after parse: tcrun025.hs
+bind: Ppr053.hs
+typecheck: Ppr016.hs T10632.hs
+broken bind: IPLocation.hs ImplicitParamFDs.hs T10845.hs T10846.hs T11049.hs T11405.hs T12133.hs T14218.hs T14658.hs
+broken bind: T17104.hs T18126-1.hs T18627.hs TcRun025_B.hs tc222.hs tcrun024.hs
+fails typecheck: RnImplicitBindInMdoNotation.hs T11466.hs T20654a.hs T20654b.hs T24298.hs T3540.hs T5246.hs T7525.hs T8912.hs
+fails typecheck: tcrun045.hs

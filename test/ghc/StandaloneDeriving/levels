@@ -1,0 +1,5 @@
+default: broken bind
+parse: GenCannotDoRep0_0.hs GenCannotDoRep0_2.hs GenCannotDoRep1_2.hs GenShouldFail0.hs GenShouldFail1_0.hs Ppr013.hs
+parse: T11611.hs T5462No1.hs T7969.hs
+broken typecheck: Deriving.hs T10361a.hs T12234.hs T14094.hs T15398.hs T15798b.hs T3012.hs T3423.hs T4185.hs T4235.hs
+broken typecheck: T5628.hs T6002.hs T7931.hs T8128.hs T8678.hs T8740.hs drv014.hs

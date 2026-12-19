@@ -1,0 +1,3 @@
+default: broken bind
+parse: ImpSafe01.hs
+typecheck: Check08_A.hs rn051.hs rn057.hs

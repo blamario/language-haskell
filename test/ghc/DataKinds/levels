@@ -1,0 +1,8 @@
+default: broken bind
+parse: CustomTypeErrors03.hs CustomTypeErrors04.hs CustomTypeErrors05.hs T10134a.hs T10321.hs T10806.hs T11672.hs
+parse: T12522a.hs T13025.hs T13271.hs T13915b.hs T14934.hs T16829a.hs T16829b.hs T19843m.hs T7967.hs T8357.hs T9097.hs
+parse: T9260.hs T9263a.hs T9708.hs Test15303.hs
+bind: T5792.hs T5881a.hs T6025a.hs T6152.hs
+broken typecheck: T10379.hs T10746.hs T11237.hs T12444a.hs T15499.hs T17646.hs T17977b.hs T18572.hs T5912.hs T6011.hs
+broken typecheck: T7347.hs T7488.hs T7502.hs T8537.hs T8970.hs T9778.hs
+fails typecheck: ExpandTFs.hs PromotedClass.hs T12444.hs T13659.hs T14055.hs T16821.hs T18723b.hs T7805.hs T8306.hs

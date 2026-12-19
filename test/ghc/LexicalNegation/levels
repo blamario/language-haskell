@@ -1,0 +1,3 @@
+default: broken bind
+typecheck: NegativeZero.hs
+broken typecheck: BinaryLiterals0.hs

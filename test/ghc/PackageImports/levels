@@ -1,0 +1,3 @@
+default: typecheck
+broken bind: T17045.hs
+fails typecheck: T19082.hs

@@ -1,0 +1,27 @@
+default: broken bind
+parse: DefaultLifted.hs InlinePatSyn_ExplicitBidiBuilder.hs InlinePatSyn_ExplicitBidiMatcher.hs
+parse: InlinePatSyn_InlinableBuilder.hs InlinePatSyn_InlinableMatcher.hs InlinePatSyn_InlineBuilder.hs
+parse: InlinePatSyn_InlineMatcher.hs InlinePatSyn_NoInlineBuilder.hs InlinePatSyn_NoInlineMatcher.hs LinearPatSyn.hs
+parse: Ppr032.hs PprCompleteSig.hs RepPolyInferPatSyn.hs RepPolyPatSynArg.hs RepPolyPatSynRes.hs
+parse: RepPolyPatSynUnliftedNewtype.hs T11010.hs T11265.hs T11728.hs T12007.hs T14114.hs T15685.hs T16900.hs T17357.hs
+parse: T19843e.hs T20423.hs T20423b.hs T20426.hs T21946.hs T23038.hs T9161-1.hs T9161-2.hs UnliftedPSBind.hs
+parse: export-super-class-fail.hs mono.hs records-check-sels.hs unboxed-bind.hs unboxed-wrapper-naked.hs
+bind: BundleExport.hs DifferentExportWarningsA.hs Mod.hs Ppr017.hs Ppr021.hs PprExportWarn.hs T16509.hs Test11332.hs
+bind: Test13163.hs ghci065.hs poly-export-fail2.hs
+typecheck: T17729.hs T18247a.hs T8776.hs
+broken typecheck: Boolean.hs BundleInternal.hs BundleInternal1.hs DRFPatSynExport_A.hs ExportSyntax.hs ImpExp_Exp.hs
+broken typecheck: MoreEx.hs MultiExport.hs T10747.hs T10897a.hs T10997a.hs T11039a.hs T11053.hs T11213.hs T11224b.hs
+broken typecheck: T11283.hs T11367.hs T11633.hs T11727.hs T11959.hs T11977.hs T11987.hs T11987a.hs T12108.hs T12484.hs
+broken typecheck: T12489.hs T12548.hs T12615.hs T12746A.hs T12968.hs T13349b.hs T13441a.hs T13454.hs T13752a.hs
+broken typecheck: T13964.hs T14135.hs T14380.hs T14630.hs T14747A.hs T14794a.hs T14794b.hs T14794c.hs T14794d.hs
+broken typecheck: T14794e.hs T14794f.hs T15692.hs T17149.hs T17218.hs T17340.hs T17775-singleton.hs T18005.hs T18052a.hs
+broken typecheck: T19644.hs T22521.hs T7169.hs T8584-1.hs T8966.hs T8968-1.hs T8968-2.hs T8968-3.hs T9732.hs T9867.hs
+broken typecheck: as-pattern.hs bidir.hs completesig11.hs ex-num.hs ex-view.hs export-record-selector.hs export.hs
+broken typecheck: multi-export.hs num.hs poly-export2.hs poly-export3.hs records-compile.hs records-poly-update.hs
+broken typecheck: records-poly.hs records-prov-req.hs records-req-only.hs records-req.hs records-run.hs
+fails typecheck: ClassOperator.hs DifferentExportWarnings.hs PatSynArity.hs PatSynUnboundVar.hs T10873.hs T11039.hs T11667.hs
+fails typecheck: T11970.hs T12165.hs T12178a.hs T12819.hs T13349.hs T13441b.hs T13470.hs T14112.hs T14552.hs T15289.hs
+fails typecheck: T18856.hs T20609c.hs T21479.hs WildcardInPatSynSig.hs export-class.hs export-ps-rec-sel.hs
+fails typecheck: export-type-synonym.hs export-type.hs mixed-pat-syn-record-sels.hs records-exquant.hs
+fails typecheck: records-mixing-fields.hs records-no-uni-update.hs records-no-uni-update2.hs records-nofieldselectors.hs
+fails typecheck: unidir.hs

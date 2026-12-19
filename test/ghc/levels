@@ -1,0 +1,7 @@
+default: broken typecheck
+parse: Test10280.hs
+typecheck: RdrNoStaticPointers01.hs T15279.hs-incl T2245.hs T3303A.hs T3741.hs T504.hs T5243.hs T5243A.hs T7118.hs
+typecheck: T9723a.hs longString.hs read015.hs read016.hs read019.hs read021.hs read036.hs read043.hs read044.hs
+typecheck: read045.hs read064.hs read066.hs read067.hs read_1821.hs
+broken bind: read025.hs read026.hs
+fails typecheck: NamedWildcardExplicitForall.hs

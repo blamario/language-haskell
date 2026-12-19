@@ -1,0 +1,4 @@
+default: parse
+typecheck: Test21805.hs
+broken bind: RecordDotSyntax1.hs
+fails typecheck: RecordDotSyntaxFail5.hs

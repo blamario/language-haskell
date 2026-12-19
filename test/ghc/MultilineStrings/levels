@@ -1,0 +1,3 @@
+default: typecheck
+broken bind: MultilineStrings.hs MultilineStringsOverloaded.hs T25132.hs
+broken typecheck: MultilineStringsPerf.hs

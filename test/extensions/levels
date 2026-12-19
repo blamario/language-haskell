@@ -1,0 +1,5 @@
+-- ExtendedLiterals.hs: the pretty-printer drops the literal's type suffix, as in 44#Word8
+default: typecheck
+bind: DataKinds.hs DataKinds2.hs DeriveFunctor.hs DuplicateRecordFields.hs FlexibleContexts.hs NoFlexibleContexts.hs
+bind: OrPatterns.hs ViewPatterns.hs
+lossy pretty-print: ExtendedLiterals.hs

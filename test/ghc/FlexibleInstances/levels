@@ -1,0 +1,9 @@
+parse: SH_Overlap1.hs SH_Overlap10_A.hs SH_Overlap11_A.hs SH_Overlap1_A.hs SH_Overlap2.hs SH_Overlap2_A.hs
+parse: SH_Overlap3_A.hs SH_Overlap4_A.hs SH_Overlap5.hs SH_Overlap5_A.hs SH_Overlap6.hs SH_Overlap6_A.hs SH_Overlap7.hs
+parse: SH_Overlap7_A.hs SH_Overlap9_A.hs T12837.hs
+stuck after parse: T7126.hs
+bind: P13_A.hs SH_Overlap8_A.hs SafeInfered05_A.hs SafeLang09_A.hs SafeLang10_A.hs SafeLang17_A.hs T14434.hs
+typecheck: PLib.hs PLib1.hs PprEmptyMostlyInst.hs SafeLang09_B.hs SafeLang10_B.hs SafeLang17_B.hs
+typecheck: SilentParametersOverlapping.hs Tc173a.hs
+broken bind: SH_Overlap10.hs SH_Overlap11.hs SH_Overlap3.hs SH_Overlap4.hs SH_Overlap9.hs T3831.hs T5751.hs
+fails typecheck: T1633.hs T5095.hs tcfail036.hs tcfail088.hs tcfail121.hs tcfail223.hs

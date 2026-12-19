@@ -1,0 +1,5 @@
+default: broken typecheck
+bind: T6018Afail.hs T6018Bfail.hs
+typecheck: T13248.hs
+broken bind: T6018a.hs
+broken typecheck: T12522.hs T13651a.hs T13705.hs T17405a.hs T17405b.hs

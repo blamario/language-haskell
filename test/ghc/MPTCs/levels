@@ -1,0 +1,15 @@
+parse: B.hs GShow.hs GUniplate.hs Ppr019.hs RewritePerfDefs.hs T10704a.hs T14172a.hs T18129.hs T3731.hs T8566.hs
+parse: T9872b.hs TypeCast.hs TypeEq.hs test-defaulting-plugin-fail.hs test-defaulting-plugin.hs
+bind: Definitions.hs T14306.hs T15591.hs T17566.hs ghci025.hs
+typecheck: T12080.hs T18529.hs T2902_Sum.hs Tc263_Help.hs break028.hs read052.hs read053.hs tc199.hs tc262.hs tc263.hs
+typecheck: tcrun018.hs
+broken bind: DoRestrictedM.hs IndTypesPerfMerge.hs Roles3.hs T10340.hs T11067.hs T11509_2.hs T11648.hs T12175.hs
+broken bind: T12545.hs T12791.hs T12923_2.hs T12923_3.hs T13025a.hs T13142.hs T13333.hs T13410.hs T13429.hs T13555.hs
+broken bind: T13585a.hs T13750.hs T13943.hs T15076c.hs T15352.hs T18098.hs T18120.hs T18185.hs T19052.hs T19092.hs
+broken bind: T19094.hs T19336.hs T19682.hs T21473.hs T21689.hs T21689a.hs T2902_A_PairingSum.hs T2902_B_PairingSum.hs
+broken bind: T3591.hs T3787.hs T3955.hs T4809_IdentityT.hs T5303.hs T5315.hs T5329.hs T5771.hs T6018.hs T7332.hs
+broken bind: T8631.hs T8705.hs T9872b_defer.hs WWRec.hs deriving-via-compile.hs hasfieldrun01.hs hasfieldrun02.hs
+broken bind: jmp_tbl.hs overloadedlabelsrun01.hs overloadedlabelsrun02.hs overloadedlabelsrun03.hs
+broken bind: overloadedrecfldsrun07.hs red-black-delete.hs saks006.hs tcrun003.hs
+fails typecheck: PushedInAsGivens.hs T13267.hs T14710.hs T14846.hs T16244.hs T5481.hs T7278.hs T7594.hs T9872a.hs T9872c.hs
+fails typecheck: TidyClassKinds.hs

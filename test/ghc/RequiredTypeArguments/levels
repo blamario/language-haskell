@@ -1,0 +1,8 @@
+default: broken typecheck
+parse: T22326_fail_notInScope.hs T23738_fail_wild.hs
+broken bind: HieVdq.hs T14158_vdq.hs T17594f.hs T17792_vdq.hs T22326_callStack.hs T22326_sig.hs T22326_sizeOf.hs
+broken bind: T22326_symbolVal.hs T22326_typeRep.hs T23738_basic.hs T23738_sigforall.hs T23738_tyvar.hs T23739_sig.hs
+broken bind: T23739_sizeOf.hs T23739_symbolVal.hs T23739_typeRep.hs T23739a.hs T24570.hs T24810.hs
+broken bind: WithSpineVDQ_LintErr.hs
+broken typecheck: T22326_idv.hs T22326_noext.hs T22326_noext_def.hs T23738_nested.hs T23738_overlit.hs T23738_wild.hs
+broken typecheck: T23739_nested.hs T24014.hs

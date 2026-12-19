@@ -1,0 +1,2 @@
+default: broken bind
+broken typecheck: T10004.hs mdo004.hs

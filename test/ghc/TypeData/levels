@@ -1,0 +1,6 @@
+default: broken typecheck
+parse: DataToTagFails.hs T23023.hs TDTagToEnum.hs
+bind: Lib.hs T22315b.hs T22817.hs
+broken bind: T13394.hs T13394a.hs T22332a.hs T23549.hs T24620.hs TDGoodConsConstraints.hs
+broken typecheck: T22141g.hs T22948a.hs T22948b.hs T22964.hs T23022.hs TDDataConstructor.hs TDExistential.hs TDGADT.hs
+broken typecheck: TDVector.hs

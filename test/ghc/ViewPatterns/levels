@@ -1,0 +1,6 @@
+default: parse
+bind: InTreeAnnotations1.hs ScopesBug.hs T17208.hs Test19850.hs
+broken bind: T12718.hs T15304.hs T17703.hs T20143.hs T21662.hs T3126.hs T3342.hs T4371.hs T5490.hs T7649.hs
+broken typecheck: ExPat.hs T15884.hs T17775-view-pats.hs T17775-viewpats-a.hs T2395.hs T3943.hs T4439.hs T6038.hs
+broken typecheck: ds063.hs
+fails typecheck: LinearViewPattern.hs T17775-viewpats-b.hs T17775-viewpats-c.hs T17775-viewpats-d.hs

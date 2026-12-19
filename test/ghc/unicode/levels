@@ -1,0 +1,3 @@
+parse: T2302.hs
+typecheck: T10907.hs T1744.hs T7650.hs
+broken bind: T6016.hs

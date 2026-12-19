@@ -1,0 +1,7 @@
+default: parse
+bind: PprRecordDotSyntax2.hs
+typecheck: RecordDotSyntax2.hs T20186.hs
+broken parse: RecordDotSyntaxFail2.hs
+broken bind: RecordDotSyntax3.hs RecordDotSyntax4.hs RecordDotSyntax5.hs RecordDotTypes.hs
+broken typecheck: T19521.hs T20723.hs
+fails typecheck: RecordDotSyntaxFail11.hs RecordDotSyntaxFail4.hs RecordDotSyntaxFail9.hs

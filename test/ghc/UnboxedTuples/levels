@@ -1,0 +1,18 @@
+default: broken bind
+parse: CheckBoundsCompareByteArray.hs CheckBoundsCompareByteArray2.hs CheckBoundsCompareByteArray3.hs
+parse: CheckBoundsCopyByteArray.hs CheckBoundsIndexArray.hs CheckBoundsReadInt64Array.hs CheckBoundsReadInt8Array.hs
+parse: CheckBoundsReadSmallArray.hs CheckBoundsReadWord64Array.hs CheckBoundsReadWord8ArrayAsInt32.hs
+parse: CheckBoundsReadWord8ArrayAsWord32.hs CheckBoundsWriteArray.hs CheckOverlapCopyAddrToByteArray.hs
+parse: CheckOverlapCopyByteArray.hs ContIO.hs Dep05.hs GenManyUbxSums.hs ListTuplePunsFail4.hs ListTuplePunsSuccess1.hs
+parse: ManyUbxSums_Addr.hs Natural.hs Parallel.hs RepPolyInferPatBind.hs RepPolyPatBind.hs RepPolyTuple.hs
+parse: RepPolyWrappedVar.hs SuperRecord.hs T12373.hs T12520.hs T13154c.hs T13155.hs T13233.hs T13233_orig.hs T13530.hs
+parse: T13611.hs T14740.hs T14815.hs T16876B.hs T17817.hs T19381.hs T19481.hs T20214.hs T20363.hs T20363_show_co.hs
+parse: T20363b.hs T21906.hs T23068.hs T23142.hs T24160_FMA.hs T24306.hs T24496.hs T7275.hs UnliftedNewtypesInfinite.hs
+parse: UnliftedNewtypesUnassociatedFamilyFail.hs bytearray-memcpy-unroll.hs bytearray-memset-unroll.hs dsrun014.hs
+parse: overflow1.hs rdynamic.hs setnumcapabilities001.hs tcfail159.hs tcfail203a.hs
+bind: T14608.hs T16059b.hs T16670_unboxed.hs UT.hs Unboxed.hs
+typecheck: thunk.hs
+broken typecheck: KindSigs.hs T11736.hs T12115.hs T12375.hs T14811.hs T15073a.hs T17837.hs T21519.hs T21737.hs
+broken typecheck: T22141c.hs T22388.hs T23209.hs T23209_Aux.hs T23914.hs T24296.hs T5573a.hs T8762.hs T9404.hs T9964.hs
+broken typecheck: dsrun013.hs tc145.hs tc174.hs tcrun047.hs tcrun051.hs
+fails typecheck: T18723c.hs T502.hs

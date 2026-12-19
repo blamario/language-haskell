@@ -1,0 +1,10 @@
+parse: A.hs LevPolyLet.hs Memo.hs T11473.hs T11982b.hs T12427a.hs T14561.hs T14561b.hs T15631.hs T19615.hs T3087.hs
+parse: T7293.hs T9144.hs T9630a.hs Test11321.hs parsed.hs tc191.hs
+bind: T16527.hs T18451b.hs T7804.hs T7861.hs
+typecheck: C2.hs T9001.hs
+broken bind: CoTest3.hs GADT14.hs HO.hs LevPolyResult.hs LocalGivenEqs.hs MiniLens.hs Roman1.hs T10689a.hs T10934.hs
+broken bind: T1123.hs T11276.hs T11305.hs T11339d.hs T11982c.hs T12082.hs T12427b.hs T13343.hs T13615.hs T14066a.hs
+broken bind: T14488.hs T15453.hs T16312.hs T4524.hs T700.hs T7294.hs T7888.hs T8331.hs T9222.hs
+broken bind: drv-foldable-traversable1.hs faxen.hs nbe.hs simpl009.hs tc087.hs tc183.hs twins.hs
+fails typecheck: T11142.hs T11459.hs T11520.hs T13381.hs T13985.hs T14320.hs T15789.hs T16245a.hs T18451.hs T18451a.hs
+fails typecheck: T3163.hs T9569a.hs tcrun042.hs

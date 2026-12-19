@@ -1,0 +1,4 @@
+default: broken bind
+parse: GEq1A.hs GEq2.hs GFunctor.hs GMap.hs
+broken typecheck: PolyKinds09.hs T12423.hs T12533.hs T19296.hs T20719.hs
+fails typecheck: WarnMinimalFail3.hs

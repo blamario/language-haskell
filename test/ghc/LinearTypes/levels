@@ -1,0 +1,4 @@
+parse: PprLinearArrow.hs T20232.hs T21650_b.hs
+broken bind: Dollar2.hs DollarTest.hs EtaExpandDataCon.hs Foldr.hs LinearDataConSections.hs LinearHole.hs
+broken bind: LinearTypeable.hs MultConstructor.hs Op.hs RankN.hs T18998.hs T18998b.hs T19400.hs
+fails typecheck: Test20315.hs

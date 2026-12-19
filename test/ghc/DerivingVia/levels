@@ -1,0 +1,4 @@
+default: broken bind
+parse: T20524.hs
+typecheck: SafeLang19.hs
+broken typecheck: T11768.hs T18055.hs T18425.hs

@@ -1,0 +1,8 @@
+default: broken bind
+parse: E.hs T11068.hs T13738.hs T13938.hs T14170.hs T14465.hs T15577.hs T16402.hs T17963.hs T19482.hs T19667Ghci.hs
+parse: Test16230.hs Test16236.hs icfp20-fail.hs
+bind: T11456.hs
+typecheck: T13986.hs T2600.hs
+broken typecheck: Church1.hs ExplicitForAllRules1.hs T11512.hs T11554.hs T11616.hs T11947.hs T12045e.hs T13680.hs
+broken typecheck: T13848.hs T14270a.hs T14873.hs T15788.hs T15807a.hs T15942.hs T16326_Compile2.hs T16356_Compile1.hs
+broken typecheck: T16356_Compile2.hs T17008b.hs T18023.hs T18126-nasty.hs T19775.hs Vta1.hs Vta2.hs hie010.hs

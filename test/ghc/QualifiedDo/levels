@@ -1,0 +1,5 @@
+default: broken bind
+parse: qdofail001.hs
+typecheck: qdocompile002.hs qdorun004.hs
+broken typecheck: T21206.hs
+fails typecheck: qdofail003.hs qdofail004.hs

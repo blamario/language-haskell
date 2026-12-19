@@ -1,0 +1,3 @@
+typecheck: proposal-229d.hs
+broken bind: proposal-229f.hs tc229.hs
+fails typecheck: proposal-229c.hs

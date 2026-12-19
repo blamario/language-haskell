@@ -1,0 +1,3 @@
+default: broken bind
+typecheck: read046.hs read047.hs
+fails typecheck: T13260.hs

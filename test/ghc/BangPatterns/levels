@@ -1,0 +1,7 @@
+default: broken bind
+parse: ManyQueue.hs T14140.hs T18174.hs T3116.hs T5658b.hs Util.hs dynbrk009.hs
+bind: T20040.hs Test10358.hs
+typecheck: T1087.hs T17343.hs T21589.hs T4498.hs T7850.hs T8308.hs ignore_scc.hs scc003.hs
+broken typecheck: T11572.hs T11601.hs T13215.hs T16040.hs T17248.hs T17725.hs T18140.hs T18609.hs T18957.hs T22317.hs
+broken typecheck: T3437.hs T4474a.hs T4474b.hs T4474c.hs T5237.hs T5997.hs T8952.hs T9127.hs read042.hs
+fails typecheck: T13594.hs

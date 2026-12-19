@@ -1,0 +1,5 @@
+parse: RepPolyNewtypePat1.hs
+bind: T16724.hs saks007.hs saks025.hs saks034.hs saks035.hs
+broken bind: RepPolyNewtypePat2.hs RepPolyUnliftedDatatype.hs T11342d.hs T11342e.hs T11503.hs T17021a.hs T20187b.hs
+broken bind: saks014.hs saks029.hs saks031.hs saks032.hs
+fails typecheck: T16762b.hs
