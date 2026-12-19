@@ -34,10 +34,12 @@ main = do
 testDir :: Binder.ModuleEnvironment Language -> Binder.Environment Language -> FilePath -> FilePath -> IO [TestTree]
 testDir predefinedModules preludeBindings ancestry path = do
    let fullPath = combine ancestry path
+       hasHsExtension = (".hs" `List.isSuffixOf`)
    isDir <- doesDirectoryExist fullPath
    if isDir
       then (:[]) . testGroup path . concat
-           <$> (listDirectory fullPath >>= mapM (testDir predefinedModules preludeBindings fullPath) . List.sort)
+           <$> (listDirectory fullPath
+                >>= mapM (testDir predefinedModules preludeBindings fullPath) . List.sort . List.filter hasHsExtension)
       else return . (:[]) . testCase path $ testModule predefinedModules preludeBindings fullPath
 
 testModule :: Binder.ModuleEnvironment Language -> Binder.Environment Language -> FilePath -> Assertion
