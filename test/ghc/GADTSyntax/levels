@@ -1,2 +1,0 @@
-default: broken typecheck
-broken typecheck: gadtSyntax001.hs
