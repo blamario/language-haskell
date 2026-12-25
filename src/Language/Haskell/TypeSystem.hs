@@ -416,11 +416,14 @@ instance (Abstract.Haskell l,
     (_, AST.AnonymousModule imports declarations)
     (AG.Inherited env, AST.AnonymousModule impSyns bodySyns)
     =
-    (AG.Synthesized $ Success $ LocalTypeMap{
-        typeBindings= mempty,
-        valueBindings= Map.mapKeysMonotonic Binder.baseName
-                       $ Map.filterWithKey (const . (== mainName)) topEnv.bindings.valueBindings,
-        errors= mempty},
+    -- Haskell 2010 §5.1: a module without a header exports only main, but all its declarations are checked
+    (AG.Synthesized $ case nonEmpty (fst bodySyn).errors <> nonEmpty (Constraints.errors $ snd bodySyn) of
+        Nothing -> Success LocalTypeMap{
+          typeBindings= mempty,
+          valueBindings= Map.mapKeysMonotonic Binder.baseName
+                         $ Map.filterWithKey (const . (== mainName)) topEnv.bindings.valueBindings,
+          errors= mempty}
+        Just es -> Failure es,
      AST.AnonymousModule (AG.Inherited (fst env) <$ imports) bodyEnvs)
     where importedEnv = TypeEnv{
             bindings = foldMap AG.syn impSyns,
