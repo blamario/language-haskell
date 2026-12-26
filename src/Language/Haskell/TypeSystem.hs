@@ -1048,7 +1048,10 @@ instance (Abstract.Haskell l,
        (AG.Inherited $ forkFresh 'x' bodyEnv))
     where combine (bodyType, bodyCon) (Endo appGuardsCon) = (bodyType, appGuardsCon bodyCon)
           Ap guardsCon = foldMap (Ap . fmap (Endo . (<>) . snd) . AG.syn) guardSyns
-          bodyEnv :| guardEnvs = statementAttribution env (getZipList guards) guardSyns
+          guardScopes = statementAttribution env (getZipList guards) guardSyns
+          -- every guard is in the scope of the ones before it, and the body is in the scope of them all
+          guardEnvs = NonEmpty.init guardScopes
+          bodyEnv = NonEmpty.last guardScopes
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
@@ -1283,9 +1286,9 @@ instance (Abstract.Haskell l,
           qualifierCon _ (Just lhsType) rhsType = Constraints.unify rhsType (ListType lhsType)
           qualifierCon _ Nothing rhsType = Constraints.unify rhsType (preludeType extensions "Bool")
           -- every qualifier is in the scope of the ones before it, and the body is in the scope of them all
-          bodyScope :| qualifierScopes  = statementAttribution env qualifiers qualifierSyns
-          qualifierEnvs = ZipNonEmpty $ NonEmpty.fromList $ reverse qualifierScopes
-          bodyEnv = forkFresh 'x' bodyScope
+          qualifierScopes = statementAttribution env qualifiers qualifierSyns
+          qualifierEnvs = ZipNonEmpty $ NonEmpty.fromList $ NonEmpty.init qualifierScopes
+          bodyEnv = forkFresh 'x' $ NonEmpty.last qualifierScopes
   -- Haskell 2010 §3.7
   attribution TypeCheck{} (i, AST.ListExpression items) (AG.Inherited env, AST.ListExpression itemSyns) =
     (AG.Synthesized unified, AST.ListExpression $ AG.Inherited <$> itemEnvs)
@@ -1939,8 +1942,8 @@ recordFieldsConstraint env input recordType fieldSyns = fieldsCon
         constrainField (Success (fieldName, valueType, valueCon)) =
           (valueCon <>) <$> placeError input (recordFieldConstraint env recordType fieldName valueType)
 
--- | The environments for checking the given statements: the first is the full environment, the last is the original
--- environment, the penultimate one includes only the first statement's bindings, etc.
+-- | The environments for checking the given statements: the first is the original environment, the last is the full
+-- environment, the second one includes only the first statement's bindings, etc.
 statementAttribution :: (Abstract.Haskell l, Abstract.Name l ~ AST.Name l,
                           Abstract.QualifiedName l ~ AST.QualifiedName l, Foldable f)
                       => TypeEnv l pos con
@@ -1948,7 +1951,7 @@ statementAttribution :: (Abstract.Haskell l, Abstract.Name l ~ AST.Name l,
                       -> f (AG.Synthesized (TypeCheck l pos s con) (AST.Statement l l sem sem))
                       -> NonEmpty (TypeEnv l pos con)
 statementAttribution env statements statementSyns =
-  NonEmpty.reverse $ sameNonEmptyShape (undefined :| toList statements) scopes
+  sameNonEmptyShape (undefined :| toList statements) scopes
   where scopes = NonEmpty.scanl bindStatement env statementSyns
         bindStatement scope (AG.Synthesized (Success (bindings, _))) = extendWith bindings scope
         bindStatement scope _ = scope

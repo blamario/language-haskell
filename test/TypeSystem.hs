@@ -309,6 +309,11 @@ expressionTests infer = [
       expression infer "if | True -> 'x' | False -> 'y'" "Prelude.Char",
       -- the Monad constraint the statements put on Maybe constrains no type variable, so it does not survive
       expression infer "do {x <- Just 'c'; Just x}" "Maybe Prelude.Char",
+      -- each statement of a do block or a guard sequence is in the scope of the ones before it, and the body or
+      -- the guarded expression is in the scope of them all
+      expression infer "do {x <- Just 'c'; y <- Just x; Just y}" "Maybe Prelude.Char",
+      expression infer "\\x -> if | y <- [x], [z] <- y -> z" "a -> a",
+      expression infer "\\x -> case x of c | c, c -> 'y'" "Prelude.Bool -> Prelude.Char",
       brokenExpression "the checker does not expand type synonyms, so String does not match [Char]"
          infer "[x | x <- \"abc\"]" "Prelude.String"],
    testGroup "polymorphic environment" [
