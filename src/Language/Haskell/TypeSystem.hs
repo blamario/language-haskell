@@ -261,7 +261,7 @@ type family InhAtts pos s con (g :: (Type -> Type) -> (Type -> Type) -> Type) wh
   InhAtts pos s con (AST.ImportItem l l) = ()
   InhAtts pos s con (Deep.Const2 (AST.Members l)) = ()
   InhAtts pos s con (AST.Declaration l l) = (TypeEnv l pos con, DeclarationAttributes l pos s con)
-  InhAtts pos s con (AST.DataConstructor l l) = (Ty l, TypeEnv l pos con)
+  InhAtts pos s con (AST.DataConstructor l l) = (Ty l, [TyVarBinding l], TypeEnv l pos con)
   InhAtts pos s con (AST.GuardedExpression l l) = (StatementConstraintBuilder l pos con, TypeEnv l pos con)
   InhAtts pos s con (AST.Statement l l) = (StatementConstraintBuilder l pos con, TypeEnv l pos con)
   InhAtts pos s con _ = TypeEnv (Constraints.Language con) pos con
@@ -294,7 +294,7 @@ type family SynAtts l pos s con g where
   SynAtts l pos s con (AST.Declaration l l) = DeclarationAttributes l pos s con
   SynAtts l pos s con (AST.FieldDeclaration l l) = LocalTypeMap l pos con
   SynAtts l pos s con (AST.DataConstructor l l) =
-    Validation (TypeErrors l pos con) (AST.Name l, Ty l)
+    Validation (TypeErrors l pos con) (AST.Name l, Ty l, LocalTypeMap l pos con)
   SynAtts l pos s con (AST.GADTConstructor l l) = LocalTypeMap l pos con
   SynAtts l pos s con (AST.Type l l) = Validation (TypeErrors l pos con) (Ty l)
   SynAtts l pos s con (AST.TypeLHS l l) =
@@ -799,8 +799,43 @@ whereAttribution TypeCheck{} wheres env syns =
   where collected = foldMap AG.syn syns
         bequeath letter = AG.Inherited (forkFresh letter $ forkFresh 'w' env, collected)
 
+-- | Quantifies the given type over the given variables and constrained by the given context, merging with the
+-- quantification the type already carries
+quantifyTypeIn :: [TyConstraint l] -> [TyVarBinding l] -> Ty l -> Ty l
+quantifyTypeIn context vars (ForallType innerVars (ConstrainedType innerContext body)) =
+  ForallType (vars <> innerVars) (ConstrainedType (context <> innerContext) body)
+quantifyTypeIn context vars t = ForallType vars (ConstrainedType context t)
+
 typeVarBinding :: (Abstract.Name l ~ AST.Name l) => (AST.Name l, Bool, Maybe (Ty l)) -> TyVarBinding l
 typeVarBinding (name, inferred, kind) = TyVarBinding inferred name kind
+
+-- | The type a record constructor builds from the types of its fields, and everything its field declarations bind
+recordConstructorAttributes
+  :: ( Abstract.Name l ~ AST.Name l
+     , SynAtts l pos s con (AG.NodeConstructor (AST.FieldDeclaration l l sem sem))
+         ~ LocalTypeMap l pos con
+     , Foldable f )
+  => Ty l
+  -> f (AG.Synthesized (TypeCheck l pos s con) (AST.FieldDeclaration l l sem sem))
+  -> (Ty l, LocalTypeMap l pos con)
+recordConstructorAttributes resultType fieldSyns = (constructorType, fieldBindings)
+  where fieldBindings = foldMap AG.syn fieldSyns
+        constructorType = foldr FunctionType resultType
+                                (foldMap (\syn-> Map.elems (AG.syn syn).valueBindings) fieldSyns)
+
+-- | The type variable bindings declared by an existential constructor's @forall@
+existentialVarBindings
+  :: ( Abstract.Name l ~ AST.Name l
+     , SynAtts l pos s con (AG.NodeConstructor (AST.TypeVarBinding l l sem sem))
+         ~ Validation (TypeErrors l pos con) (AST.Name l, Bool, Maybe (Ty l))
+     , Foldable f )
+  => f (AG.Synthesized (TypeCheck l pos s con) (AST.TypeVarBinding l l sem sem))
+  -> [TyVarBinding l]
+existentialVarBindings varSyns =
+  foldMap (\syn-> case AG.syn syn of
+             Success (name, inferred, kind) -> [TyVarBinding inferred name kind]
+             Failure _ -> [])
+           varSyns
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
@@ -1623,15 +1658,52 @@ instance (Abstract.Haskell l,
           Abstract.TypeVarBinding l ~ AST.TypeVarBinding l,
           Abstract.Type l ~ AST.Type l,
           Abstract.Context l ~ AST.Context l,
-          Abstract.Expression l ~ AST.Expression l,
+          Abstract.FieldDeclaration l ~ AST.FieldDeclaration l,
           ConstraintCollection con,
-          Constraints.Language con ~ l) =>
+          Constraints.Language con ~ l,
+          Constraints.Position con ~ pos,
+          InhAtts pos s con (Abstract.DataConstructor l l) ~ (Ty l, [TyVarBinding l], TypeEnv l pos con),
+          SynAtts l pos s con (Abstract.DataConstructor l l)
+            ~ Validation (TypeErrors l pos con) (AST.Name l, Ty l, LocalTypeMap l pos con),
+          SynAtts l pos s con (Abstract.FieldDeclaration l l) ~ LocalTypeMap l pos con,
+          SynAtts l pos s con (AST.FieldDeclaration l l) ~ LocalTypeMap l pos con) =>
          AG.At (TypeCheck l pos s con) (AST.DataConstructor l l) where
-  attribution TypeCheck{} (_, AST.Constructor name types) (AG.Inherited (resultType, env), AST.Constructor _ typeSyns) =
-    (AG.Synthesized $ (,) name <$> constructorType, AST.Constructor name $ AG.Inherited env <$ types)
+  attribution
+    TypeCheck{}
+    (_, AST.Constructor name types)
+    (AG.Inherited (resultType, _vars, env), AST.Constructor _ typeSyns)
+    =
+    (AG.Synthesized $ (,,) name <$> constructorType <*> pure mempty,
+     AST.Constructor name $ AG.Inherited env <$ types)
     where constructorType =
             foldr FunctionType resultType
             <$> traverse AG.syn typeSyns
+  attribution
+    TypeCheck{}
+    (_, AST.RecordConstructor name fields)
+    (AG.Inherited (resultType, _vars, env), AST.RecordConstructor _ fieldSyns)
+    =
+    (AG.Synthesized $ Success (name, constructorType, fieldBindings),
+     AST.RecordConstructor name $ AG.Inherited env <$ fields)
+    where (constructorType, fieldBindings) = recordConstructorAttributes resultType fieldSyns
+  attribution
+    TypeCheck{}
+    (_, AST.ExistentialConstructor vars _ _)
+    (AG.Inherited (resultType, _vars, env),
+     AST.ExistentialConstructor varSyns (AG.Synthesized contextSyn) (AG.Synthesized innerSyn))
+    =
+    (AG.Synthesized $ combine <$> contextSyn <*> innerSyn,
+     AST.ExistentialConstructor (AG.Inherited . (`forkFresh` env) <$> (ZipList ['a' ..] <* vars))
+                                (AG.Inherited contextEnv)
+                                (AG.Inherited (resultType, [], forkFresh 'e' env)))
+    where contextEnv = forkFresh 'x' env
+          existVarBindings = existentialVarBindings varSyns
+          combine (context, _con) (name, constructorType, fields) =
+            (name, quantifyTypeIn context existVarBindings constructorType,
+             setLocalValues (Map.map (quantifyField context) fields.valueBindings) fields)
+          quantifyField context fieldType =
+            quantifyTypeIn context existVarBindings
+                           (ForallType existVarBindings (ConstrainedType context fieldType))
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
