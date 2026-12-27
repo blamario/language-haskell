@@ -196,7 +196,41 @@ declarationTests infer = [
       ["class Eq a", "instance Eq a => Eq [a]",
        "tally :: Eq a => a -> a", "tally x = x",
        "f :: Eq a => [a] -> [a]", "f x = tally x"]
-      "f, tally"]
+      "f, tally",
+   declarations infer "a constructor of the type its data declaration builds"
+      ["data T = MkT", "f = MkT"]
+      "MkT, f",
+   declarations infer "a constructor applied to a value of the type its argument declares"
+      ["data U = MkU", "data T = MkT U", "f = MkT MkU"]
+      "MkT, MkU, f",
+   declarations infer "a constructor applied to a value of another type"
+      ["data T = MkT", "f = MkT MkT"]
+      typeError,
+   declarations infer "a constructor pattern of a data declaration"
+      ["data T = MkT ()", "f x = case x of MkT y -> y"]
+      "MkT, f",
+   declarations infer "a record constructor, its fields, and a field selector"
+      ["data R = MkR {left :: (), right :: ()}",
+       "f = MkR {left = (), right = ()}",
+       "g = left (MkR () ())"]
+      "MkR, f, g, left, right",
+   declarations infer "a record field bound to a value of the wrong type"
+      ["data R = MkR {left :: (), right :: ()}",
+       "f = MkR {left = (), right = MkR}"]
+      typeError,
+   declarations infer "a field selector applied to a record of the wrong type"
+      ["data R = MkR {left :: ()}", "data S = MkS",
+       "g = left MkS"]
+      typeError,
+   declarations infer "a newtype constructor"
+      ["newtype N = MkN ()", "f = MkN ()"]
+      "MkN, f",
+   declarations infer "a newtype constructor applied to a value of the wrong type"
+      ["newtype N = MkN ()", "f = MkN MkN"]
+      typeError,
+   declarations infer "a GADT constructor"
+      ["data T a where MkT :: T ()", "f = MkT"]
+      "MkT, f"]
 
 -- | A test of the types a module's declarations are inferred to bind.
 declarations :: ([Text] -> IO String) -> String -> [Text] -> Expectation -> TestTree
@@ -520,3 +554,4 @@ parseExpressionSource t = getCompose (snd <$> getCompose grammar.report.expressi
 
 defaultExtensions :: Map Extensions.Extension Bool
 defaultExtensions = Map.fromSet (const True) Extensions.includedByDefault
+                    <> Map.fromList [(Extensions.GADTs, True)]

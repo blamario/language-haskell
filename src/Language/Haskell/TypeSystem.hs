@@ -275,8 +275,7 @@ type family SynAtts l pos s con g where
   SynAtts l pos s con (Deep.Const2 (AST.Members l)) = ()
   SynAtts l pos s con (AST.Expression l l) = Validation (TypeErrors l pos con) (Ty l, con)
   SynAtts l pos s con (AST.Value l l) = Validation (TypeErrors l pos con) (Ty l, con)
-  SynAtts l pos s con (AST.FieldBinding l l) =
-    Validation (TypeErrors l pos con) (AST.QualifiedName l, Ty l, con)
+  SynAtts l pos s con (AST.FieldBinding l l) = Validation (TypeErrors l pos con) (AST.QualifiedName l, Ty l, con)
   SynAtts l pos s con (AST.Constructor l l) = Validation (TypeErrors l pos con) (Ty l, con)
   SynAtts l pos s con (AST.Pattern l l) = (AST.Name l, LocalTypeMap l pos con, con)
   SynAtts l pos s con (AST.PatternEquationLHS l l) = (LocalTypeMap l pos con, con)
@@ -524,10 +523,20 @@ instance (Abstract.Haskell l,
           Abstract.EquationRHS l ~ AST.EquationRHS l,
           Abstract.Declaration l ~ AST.Declaration l,
           Abstract.ClassInstanceLHS l ~ AST.ClassInstanceLHS l,
+          Abstract.DataConstructor l ~ AST.DataConstructor l,
+          Abstract.GADTConstructor l ~ AST.GADTConstructor l,
+          Abstract.DerivingClause l ~ AST.DerivingClause l,
           Abstract.Type l ~ AST.Type l,
+          Abstract.Kind l ~ AST.Type l,
           ConstraintCollection con,
           Constraints.Language con ~ l,
-          Constraints.Position con ~ pos) =>
+          Constraints.Position con ~ pos,
+          InhAtts pos s con (Abstract.DataConstructor l l) ~ (Ty l, [TyVarBinding l], TypeEnv l pos con),
+          InhAtts pos s con (Abstract.DerivingClause l l) ~ TypeEnv l pos con,
+          InhAtts pos s con (Abstract.GADTConstructor l l) ~ TypeEnv l pos con,
+          SynAtts l pos s con (Abstract.DataConstructor l l)
+            ~ Validation (TypeErrors l pos con) (AST.Name l, Ty l, LocalTypeMap l pos con),
+          SynAtts l pos s con (Abstract.GADTConstructor l l) ~ LocalTypeMap l pos con) =>
          AG.At (TypeCheck l pos s con) (AST.Declaration l l) where
   attribution
     TypeCheck{}
@@ -786,6 +795,88 @@ instance (Abstract.Haskell l,
         errors = mempty}
       classType (_name, _inferred, Just kind) rhs = FunctionType (kind) (rhs)
       classType (_name, _inferred, Nothing) rhs = FunctionType (typeKind) (rhs)
+  attribution
+    TypeCheck{}
+    -- Haskell 2010 §4.2.1
+    (_, AST.DataDeclaration _ _ _ constructors derivings)
+    (AG.Inherited (env, _inheritance),
+     AST.DataDeclaration (AG.Synthesized contextSyn) (AG.Synthesized lhsSyn) kindSyn constructorSyns _)
+    =
+    (AG.Synthesized DeclarationAttributes{
+       initial= mempty,
+       declared= bindings,
+       inferred= bindings,
+       constraints= mempty},
+     AST.DataDeclaration (AG.Inherited contextEnv) (AG.Inherited lhsEnv) (AG.Inherited kindEnv <$ kindSyn)
+                         (AG.Inherited . constructorEnv <$> (ZipList ['A' ..] <* constructors))
+                         (AG.Inherited env <$ derivings))
+    where
+      bindings = dataDeclarationBindings contextSyn lhsSyn (AG.syn <$> kindSyn)
+                                         (toList <$> traverse AG.syn constructorSyns)
+      (resultType, dataVarBindings) = declaredTypeLHS lhsSyn
+      constructorEnv prefix = (resultType, dataVarBindings, forkFresh prefix env)
+      contextEnv = forkFresh 'x' env
+      lhsEnv = forkFresh 't' env
+      kindEnv = forkFresh 'k' env
+  attribution
+    TypeCheck{}
+    -- Haskell 2010 §4.2.3
+    (_, AST.NewtypeDeclaration _ _ _ _ derivings)
+    (AG.Inherited (env, _inheritance),
+     AST.NewtypeDeclaration (AG.Synthesized contextSyn) (AG.Synthesized lhsSyn) kindSyn
+                            (AG.Synthesized constructorSyn) _)
+    =
+    (AG.Synthesized DeclarationAttributes{
+       initial= mempty,
+       declared= bindings,
+       inferred= bindings,
+       constraints= mempty},
+     AST.NewtypeDeclaration (AG.Inherited contextEnv) (AG.Inherited lhsEnv) (AG.Inherited kindEnv <$ kindSyn)
+                            (AG.Inherited (resultType, dataVarBindings, forkFresh 'a' env))
+                            (AG.Inherited env <$ derivings))
+    where
+      bindings = dataDeclarationBindings contextSyn lhsSyn (AG.syn <$> kindSyn)
+                                         (pure <$> constructorSyn)
+      (resultType, dataVarBindings) = declaredTypeLHS lhsSyn
+      contextEnv = forkFresh 'x' env
+      lhsEnv = forkFresh 't' env
+      kindEnv = forkFresh 'k' env
+  attribution
+    TypeCheck{}
+    (_, AST.GADTDeclaration _ _ constructors derivings)
+    (AG.Inherited (env, _inheritance),
+     AST.GADTDeclaration (AG.Synthesized lhsSyn) kindSyn constructorSyns _)
+    =
+    (AG.Synthesized DeclarationAttributes{
+       initial= mempty,
+       declared= bindings,
+       inferred= bindings,
+       constraints= mempty},
+     AST.GADTDeclaration (AG.Inherited lhsEnv) (AG.Inherited kindEnv <$ kindSyn)
+                         (AG.Inherited (forkFresh 'a' env) <$ constructors)
+                         (AG.Inherited env <$ derivings))
+    where
+      bindings = gadtDeclarationBindings lhsSyn (AG.syn <$> constructorSyns)
+      lhsEnv = forkFresh 't' env
+      kindEnv = forkFresh 'k' env
+  attribution
+    TypeCheck{}
+    (_, AST.GADTNewtypeDeclaration _ _ _ derivings)
+    (AG.Inherited (env, _inheritance),
+     AST.GADTNewtypeDeclaration (AG.Synthesized lhsSyn) kindSyn (AG.Synthesized constructorSyn) _)
+    =
+    (AG.Synthesized DeclarationAttributes{
+       initial= mempty,
+       declared= bindings,
+       inferred= bindings,
+       constraints= mempty},
+     AST.GADTNewtypeDeclaration (AG.Inherited lhsEnv) (AG.Inherited kindEnv <$ kindSyn)
+                                (AG.Inherited $ forkFresh 'a' env)
+                                (AG.Inherited env <$ derivings))
+    where
+      bindings = gadtDeclarationBindings lhsSyn [constructorSyn]
+      lhsEnv = forkFresh 't' env
+      kindEnv = forkFresh 'k' env
 
 whereAttribution :: forall sem l pos s con. Monoid con =>
                     TypeCheck l pos s con
@@ -799,12 +890,118 @@ whereAttribution TypeCheck{} wheres env syns =
   where collected = foldMap AG.syn syns
         bequeath letter = AG.Inherited (forkFresh letter $ forkFresh 'w' env, collected)
 
+-- Haskell 2010 §4.2
+-- | The bindings a @data@ or @newtype@ declaration introduces: its type constructor bound to the record its record
+-- constructors build, every data constructor bound to its type quantified over the declared type variables and
+-- constrained by the declared context, and every record field bound to its selector type.
+dataDeclarationBindings
+  :: (Abstract.Haskell l,
+      Abstract.Name l ~ AST.Name l,
+      ConstraintCollection con,
+      Constraints.Language con ~ l,
+      Constraints.Position con ~ pos)
+  => Validation (TypeErrors l pos con) ([TyConstraint l], con)
+  -> Validation (TypeErrors l pos con) (AST.Name l, [(AST.Name l, Bool, Maybe (Ty l))])
+  -> Maybe (Validation (TypeErrors l pos con) (Ty l))
+  -> Validation (TypeErrors l pos con) [(AST.Name l, Ty l, LocalTypeMap l pos con)]
+  -> LocalTypeMap l pos con
+dataDeclarationBindings contextSyn lhsSyn kindSyn constructorSyns = LocalTypeMap{
+  typeBindings= typeBindings,
+  valueBindings= constructorBindings <> fieldBindings,
+  errors= contextErrors <> lhsErrors <> kindErrors <> constructorErrors}
+  where
+    datatypeContext = case contextSyn of
+      Success (context, _con) -> context
+      Failure _ -> mempty
+    dataVarBindings = case lhsSyn of
+      Success (_name, vars) -> [TyVarBinding False name kind | (name, _inferred, kind) <- vars]
+      Failure _ -> []
+    resultType = case lhsSyn of
+      Success (name, vars) -> List.foldl' ApplyType (ConstructorType (Abstract.unqualifiedName name))
+                                              [TypeVariable name | (name, _inferred, _kind) <- vars]
+      Failure _ -> WildcardType
+    declaredKind = case kindSyn of
+      Just (Success kind) -> kind
+      _ -> typeKind
+    contextErrors = case contextSyn of
+      Failure errs -> toList errs
+      Success _ -> []
+    lhsErrors = case lhsSyn of
+      Failure errs -> toList errs
+      Success _ -> []
+    kindErrors = case kindSyn of
+      Just (Failure errs) -> toList errs
+      _ -> []
+    constructorErrors = case constructorSyns of
+      Failure errs -> toList errs
+      Success constructors -> foldMap (\(_name, _constructorType, fields) -> fields.errors) constructors
+    -- The type constructor bound to the record its fields are selected from (with no fields for a data type whose
+    -- constructors are all plain), every data constructor bound to its quantified type whichever kind of node
+    -- declares it, and every record field bound to its selector type
+    (typeBindings, constructorBindings, fieldBindings) = case (,) <$> lhsSyn <*> constructorSyns of
+      Success ((name, _vars), constructors)
+        -> ( Map.singleton name
+               $ RecordType (Abstract.unqualifiedName name)
+                 [ (fieldName, declaredFieldType fieldType)
+                 | (_constructorName, _constructorType, fields) <- constructors,
+                   (fieldName, fieldType) <- Map.toList fields.valueBindings]
+           , Map.fromList
+               [ (constructorName, quantifyTypeIn datatypeContext dataVarBindings constructorType)
+               | (constructorName, constructorType, _fields) <- constructors]
+           , Map.fromList
+               [ (fieldName, selectorType fieldType)
+               | (_constructorName, _constructorType, fields) <- constructors,
+                 (fieldName, fieldType) <- Map.toList fields.valueBindings])
+      Failure _ -> (mempty, mempty, mempty)
+    -- an existential record field's selector is quantified over the existential variables as well
+    selectorType (ForallType existVars (ConstrainedType existContext fieldType)) =
+      quantifyTypeIn datatypeContext dataVarBindings
+        (ForallType existVars (ConstrainedType existContext (FunctionType resultType fieldType)))
+    selectorType fieldType =
+      quantifyTypeIn datatypeContext dataVarBindings (FunctionType resultType fieldType)
+    declaredFieldType (ForallType _existVars (ConstrainedType _existContext fieldType)) = fieldType
+    declaredFieldType fieldType = fieldType
+
+-- | The type the data constructors construct, and the type variables to quantify their types over, as declared by a
+-- data declaration's type LHS
+declaredTypeLHS :: (Abstract.Haskell l, Abstract.Name l ~ AST.Name l)
+                => Validation (TypeErrors l pos con) (AST.Name l, [(AST.Name l, Bool, Maybe (Ty l))])
+                -> (Ty l, [TyVarBinding l])
+declaredTypeLHS = \case
+  Success (name, vars) ->
+    (List.foldl' ApplyType (ConstructorType (Abstract.unqualifiedName name))
+                     [TypeVariable name | (name, _inferred, _kind) <- vars],
+     [TyVarBinding False name kind | (name, _inferred, kind) <- vars])
+  Failure _ -> (WildcardType, [])
+
+-- | The bindings a GADT declaration introduces: its type constructor, and its constructors bound to the types as
+-- written, each quantified over the type variables the declaration declares as well
+gadtDeclarationBindings
+  :: (Abstract.Haskell l, Abstract.Name l ~ AST.Name l, Foldable f)
+  => Validation (TypeErrors l pos con) (AST.Name l, [(AST.Name l, Bool, Maybe (Ty l))])
+  -> f (LocalTypeMap l pos con)
+  -> LocalTypeMap l pos con
+gadtDeclarationBindings lhsSyn constructorMaps = case lhsSyn of
+  Success (name, vars) -> LocalTypeMap{
+    typeBindings= Map.singleton name (RecordType (Abstract.unqualifiedName name) []),
+    valueBindings=
+      quantifyType [TyVarBinding False varName varKind | (varName, _inferred, varKind) <- vars]
+        <$> foldMap (.valueBindings) constructorMaps,
+    errors= foldMap (.errors) constructorMaps}
+  Failure errs -> LocalTypeMap{
+    typeBindings= mempty,
+    valueBindings= mempty,
+    errors= toList errs <> foldMap (.errors) constructorMaps}
+
 -- | Quantifies the given type over the given variables and constrained by the given context, merging with the
 -- quantification the type already carries
 quantifyTypeIn :: [TyConstraint l] -> [TyVarBinding l] -> Ty l -> Ty l
 quantifyTypeIn context vars (ForallType innerVars (ConstrainedType innerContext body)) =
   ForallType (vars <> innerVars) (ConstrainedType (context <> innerContext) body)
 quantifyTypeIn context vars t = ForallType vars (ConstrainedType context t)
+
+quantifyType :: [TyVarBinding l] -> Ty l -> Ty l
+quantifyType = quantifyTypeIn []
 
 typeVarBinding :: (Abstract.Name l ~ AST.Name l) => (AST.Name l, Bool, Maybe (Ty l)) -> TyVarBinding l
 typeVarBinding (name, inferred, kind) = TyVarBinding inferred name kind
