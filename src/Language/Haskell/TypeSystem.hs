@@ -992,16 +992,44 @@ instance (Abstract.Haskell l,
      AST.ConstructorFields names $ AG.Inherited env)
 
 instance (Abstract.Haskell l,
-          Abstract.Name l ~ AST.Name l) =>
+          Abstract.Name l ~ AST.Name l,
+          Abstract.QualifiedName l ~ AST.QualifiedName l,
+          Abstract.Type l ~ AST.Type l,
+          Abstract.DerivingStrategy l ~ AST.DerivingStrategy l,
+          ConstraintCollection con,
+          Constraints.Language con ~ l,
+          Constraints.Position con ~ pos) =>
          AG.At (TypeCheck l pos s con) (AST.DerivingClause l l) where
   attribution TypeCheck{} (_, AST.SimpleDerive name) _ = (AG.Synthesized $ Success (), AST.SimpleDerive name)
+  attribution
+    TypeCheck{}
+    (_, AST.StrategicDerive sup _ types)
+    (AG.Inherited env, AST.StrategicDerive _ _ _)
+    =
+    (AG.Synthesized $ Success (),
+     AST.StrategicDerive sup (AG.Inherited $ forkFresh 'd' env) (AG.Inherited (forkFresh 'v' env) <$ types))
+  attribution
+    TypeCheck{}
+    (_, AST.DeriveVia sup types _)
+    (AG.Inherited env, AST.DeriveVia _ _ _)
+    =
+    (AG.Synthesized $ Success (),
+     AST.DeriveVia sup (AG.Inherited (forkFresh 't' env) <$ types) (AG.Inherited $ forkFresh 'v' env))
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
           Abstract.QualifiedName l ~ AST.QualifiedName l,
-          Abstract.Type l ~ AST.Type l) =>
+          Abstract.Type l ~ AST.Type l,
+          ConstraintCollection con,
+          Constraints.Language con ~ l,
+          Constraints.Position con ~ pos) =>
          AG.At (TypeCheck l pos s con) (AST.DerivingStrategy l l) where
   attribution TypeCheck{} (_, AST.Default) _ = (AG.Synthesized $ Success (), AST.Default)
+  attribution TypeCheck{} (_, AST.Stock) _ = (AG.Synthesized $ Success (), AST.Stock)
+  attribution TypeCheck{} (_, AST.AnyClass) _ = (AG.Synthesized $ Success (), AST.AnyClass)
+  attribution TypeCheck{} (_, AST.Newtype) _ = (AG.Synthesized $ Success (), AST.Newtype)
+  attribution TypeCheck{} (_, AST.Via sup _) (AG.Inherited env, _) =
+    (AG.Synthesized $ Success (), AST.Via sup $ AG.Inherited $ forkFresh 'v' env)
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
