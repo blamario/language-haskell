@@ -799,6 +799,9 @@ whereAttribution TypeCheck{} wheres env syns =
   where collected = foldMap AG.syn syns
         bequeath letter = AG.Inherited (forkFresh letter $ forkFresh 'w' env, collected)
 
+typeVarBinding :: (Abstract.Name l ~ AST.Name l) => (AST.Name l, Bool, Maybe (Ty l)) -> TyVarBinding l
+typeVarBinding (name, inferred, kind) = TyVarBinding inferred name kind
+
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
           Abstract.QualifiedName l ~ AST.QualifiedName l,
@@ -1664,6 +1667,7 @@ instance (Abstract.Haskell l,
           Abstract.QualifiedName l ~ AST.QualifiedName l,
           Abstract.TypeVarBinding l ~ AST.TypeVarBinding l,
           Abstract.Type l ~ AST.Type l,
+          Abstract.Kind l ~ AST.Type l,
           Abstract.Context l ~ AST.Context l,
           Abstract.Expression l ~ AST.Expression l,
           Abstract.Constructor l ~ AST.Constructor l,
@@ -1691,6 +1695,46 @@ instance (Abstract.Haskell l,
      AST.TupleType (AG.Inherited . (`forkFresh` env) <$> (ZipNonEmpty ('a' :| ['b' ..]) <* items)))
   attribution TypeCheck{} (_, AST.TypeVariable name) (AG.Inherited env, _) =
     (AG.Synthesized $ Success $ TypeVariable name, AST.TypeVariable name)
+  attribution TypeCheck{} (_, AST.StrictType{}) (AG.Inherited env, AST.StrictType (AG.Synthesized tySyn)) =
+    (AG.Synthesized $ StrictType <$> tySyn, AST.StrictType $ AG.Inherited $ forkFresh 's' env)
+  attribution TypeCheck{} (_, AST.LazyType sup _) (AG.Inherited env, AST.LazyType _ (AG.Synthesized tySyn)) =
+    (AG.Synthesized $ tySyn, AST.LazyType sup $ AG.Inherited $ forkFresh 'l' env)
+  attribution
+    TypeCheck{}
+    (_, AST.LinearFunctionType{})
+    (AG.Inherited env, AST.LinearFunctionType (AG.Synthesized lSyn) (AG.Synthesized rSyn))
+    =
+    (AG.Synthesized $ FunctionType <$> lSyn <*> rSyn,
+     AST.LinearFunctionType (AG.Inherited $ forkFresh 'l' env) (AG.Inherited $ forkFresh 'r' env))
+  attribution
+    TypeCheck{}
+    (_, AST.InfixTypeApplication _ op _)
+    (AG.Inherited env, AST.InfixTypeApplication lSyn _ rSyn)
+    =
+    (AG.Synthesized $ (\l r-> ConstructorType op `ApplyType` l `ApplyType` r) <$> AG.syn lSyn <*> AG.syn rSyn,
+     AST.InfixTypeApplication (AG.Inherited $ forkFresh 'l' env) op (AG.Inherited $ forkFresh 'r' env))
+  attribution
+    TypeCheck{}
+    (_, AST.ForallType bindingChildren _)
+    (AG.Inherited env, AST.ForallType bindingSyns (AG.Synthesized bodySyn))
+    =
+    (AG.Synthesized $ (\bindings body-> ForallType (toList (typeVarBinding <$> bindings)) body)
+                      <$> traverse AG.syn bindingSyns
+                      <*> bodySyn,
+     AST.ForallType ((AG.Inherited $ forkFresh 'b' env) <$ bindingChildren) (AG.Inherited $ forkFresh 'b' env))
+  attribution TypeCheck{} (_, AST.TypeWildcard) _ =
+    (AG.Synthesized $ Success WildcardType, AST.TypeWildcard)
+  attribution TypeCheck{} (_, AST.GroundTypeKind) _ =
+    (AG.Synthesized $ Success GroundKind, AST.GroundTypeKind)
+  attribution TypeCheck{} (_, AST.TypeKind{}) (AG.Inherited env, AST.TypeKind (AG.Synthesized tySyn)) =
+    (AG.Synthesized $ tySyn, AST.TypeKind $ AG.Inherited $ forkFresh 'k' env)
+  attribution
+    TypeCheck{}
+    (_, AST.KindedType{})
+    (AG.Inherited env, AST.KindedType (AG.Synthesized tySyn) _)
+    =
+    (AG.Synthesized $ tySyn,
+     AST.KindedType (AG.Inherited $ forkFresh 'k' env) (AG.Inherited $ forkFresh 'k' env))
 
 instance (Abstract.Haskell l,
           Abstract.Name l ~ AST.Name l,
