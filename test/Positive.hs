@@ -92,6 +92,7 @@ import Language.Haskell.Extensions.AST (Language)
 import qualified Language.Haskell.Reserializer as Reserializer
 import qualified Language.Haskell.Template as Template
 import qualified Language.Haskell.TypeSystem as TypeSystem
+import qualified Language.Haskell.TypeSystem.Prelude as PreludeTypes
 
 import Prelude hiding (readFile, writeFile)
 
@@ -464,7 +465,10 @@ checks moduleBindings preludeBindings = Checks{parseCheck, prettyPrintCheck, bin
             | otherwise = Left (show unbound)
             where unbound = Binder.unboundNames tree
          typeCheck tree =
-            case fst (TypeSystem.checkModule extensions moduleBindings preludeBindings mempty mempty mempty mempty
+            case fst (TypeSystem.checkModule extensions moduleBindings preludeBindings mempty
+                                             (TypeSystem.TypeMap PreludeTypes.typeBindings
+                                                                 PreludeTypes.valueBindings mempty)
+                                             PreludeTypes.instances PreludeTypes.classes
                                              $ unbind tree) of
                Left errors -> Left (unlines $ show <$> take errorLimit (toList errors))
                Right _ -> Right ()

@@ -22,6 +22,7 @@ import qualified Language.Haskell.Reorganizer as Reorganizer
 import qualified Language.Haskell.Reserializer as Reserializer
 import qualified Language.Haskell.Template as Template
 import qualified Language.Haskell.TypeSystem as TypeSystem
+import qualified Language.Haskell.TypeSystem.Prelude as PreludeTypes
 import qualified Language.Haskell.TypeSystem.Type as Type
 
 import qualified Rank2
@@ -78,19 +79,35 @@ data Opts = Opts
     , optsFile         :: Maybe FilePath
     } deriving Show
 
+-- | The type environment of the core @Prelude@, for checking modules that rely on it without declaring their own
+-- imported types
+data TypeEnvironment = TypeEnvironment{
+   typeBindings :: Map.Map (AST.QualifiedName Language) (Type.Ty Language),
+   valueBindings :: Map.Map (AST.QualifiedName Language) (Type.Ty Language),
+   instances :: TypeSystem.InstanceEnvironment Language,
+   superclasses :: TypeSystem.ClassEnvironment Language}
+
+preludeEnvironment :: TypeEnvironment
+preludeEnvironment = TypeEnvironment{
+   typeBindings = PreludeTypes.typeBindings,
+   valueBindings = PreludeTypes.valueBindings,
+   instances = PreludeTypes.instances,
+   superclasses = PreludeTypes.classes}
+
 class TypeCheckable g l where
-   typeCheck :: Placed (g l l Placed Placed) -> String
+   typeCheck :: TypeEnvironment -> Placed (g l l Placed Placed) -> String
 
 
 instance TypeCheckable AST.Expression Language where
-   typeCheck =
+   typeCheck TypeEnvironment{..} =
      either (("Type error: " <>) . show) Template.showViaTH
-     . TypeSystem.checkExpression mempty mempty mempty mempty mempty
+     . TypeSystem.checkExpression mempty typeBindings valueBindings instances superclasses
 
 instance TypeCheckable AST.Module Language where
-   typeCheck =
+   typeCheck TypeEnvironment{..} =
      either (("Type error: " <>) . show) showTypes . fst
-     . TypeSystem.checkModule mempty mempty mempty mempty mempty mempty mempty
+     . TypeSystem.checkModule mempty mempty mempty mempty
+        TypeSystem.TypeMap{typeBindings, valueBindings, errors = mempty} instances superclasses
      where showTypes TypeSystem.LocalTypeMap{typeBindings, valueBindings, errors} = unlines $ concat [
              Map.foldMapWithKey showType typeBindings,
              Map.foldMapWithKey showValueType valueBindings,
@@ -229,7 +246,7 @@ main' Opts{..} = do
              Bound -> printTree bound
              Resolved -> printTree reformulated
              Verified -> verifyBefore printTree
-          TypeCheck -> putStrLn $ typeCheck unbound
+          TypeCheck -> putStrLn $ typeCheck preludeEnvironment unbound
           where verifyBefore :: (a -> IO ()) -> IO ()
                 verifyBefore action = case Verifier.verify mempty reformulated of
                    [] -> let unbounds = Binder.unboundNames reformulated

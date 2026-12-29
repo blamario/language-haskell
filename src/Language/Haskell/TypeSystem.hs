@@ -21,7 +21,8 @@
 
 module Language.Haskell.TypeSystem (
   checkExpression, checkModule,
-  TypeMap(..), LocalTypeMap(..), TypeErrors) where
+  TypeMap(..), LocalTypeMap(..), TypeErrors,
+  InstanceEnvironment, ClassEnvironment) where
 
 import Control.Applicative (ZipList(ZipList, getZipList), liftA3)
 import Data.Bifunctor (bimap, first)
@@ -425,13 +426,13 @@ instance (Abstract.Haskell l,
         Just es -> Failure es,
      AST.AnonymousModule (AG.Inherited (fst env) <$ imports) bodyEnvs)
     where importedEnv = TypeEnv{
-            bindings = foldMap AG.syn impSyns,
+            bindings = (snd env).bindings <> foldMap AG.syn impSyns,
             instances = (snd env).instances,
             superclasses = (snd env).superclasses,
             freshVarPrefix = mempty,
             constraints = mempty}
           topEnv = TypeEnv{
-            bindings = foldMap AG.syn impSyns <> solve bodySyn,
+            bindings = (snd env).bindings <> foldMap AG.syn impSyns <> solve bodySyn,
             instances = (snd env).instances,
             superclasses = (snd env).superclasses,
             freshVarPrefix = mempty,
@@ -458,13 +459,13 @@ instance (Abstract.Haskell l,
       (AG.Inherited (fst env) <$ imports)
       bodyEnvs)
     where importedEnv = TypeEnv{
-            bindings = foldMap AG.syn impSyns,
+            bindings = (snd env).bindings <> foldMap AG.syn impSyns,
             instances = (snd env).instances,
             superclasses = (snd env).superclasses,
             freshVarPrefix = mempty,
             constraints = mempty}
           topEnv = TypeEnv{
-            bindings = foldMap AG.syn impSyns <> globalized solvedBodySyn,
+            bindings = (snd env).bindings <> foldMap AG.syn impSyns <> globalized solvedBodySyn,
             instances = (snd env).instances,
             superclasses = (snd env).superclasses,
             freshVarPrefix = mempty,
