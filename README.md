@@ -2,7 +2,7 @@
 
 Much like the many other _language-X_ Haskell libraries on Hackage and
 elsewhere, `language-haskell` provides the basic implementation of the Haskell
-programming langugage. Quite commonly for this crowd, this currently includes
+programming language. Quite commonly for this crowd, this currently includes
 a parser and pretty printer and not much else.
 
 *Which* Haskell you might ask?
