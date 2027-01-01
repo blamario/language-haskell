@@ -1,4 +1,4 @@
 default: broken bind
 bind: Test10598.hs
-typecheck: Ppr018.hs
-broken typecheck: T10598_run.hs T15798a.hs
+typecheck: Ppr018.hs T15798a.hs
+broken typecheck: T10598_run.hs

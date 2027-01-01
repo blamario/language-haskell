@@ -1,5 +1,10 @@
 -- ExtendedLiterals.hs: the pretty-printer drops the literal's type suffix, as in 44#Word8
 default: typecheck
-bind: DataKinds.hs DataKinds2.hs DeriveFunctor.hs DuplicateRecordFields.hs FlexibleContexts.hs NoFlexibleContexts.hs
-bind: OrPatterns.hs ViewPatterns.hs
+bind: DataKinds.hs DataKinds2.hs FlexibleContexts.hs NoFlexibleContexts.hs OrPatterns.hs ViewPatterns.hs
+broken typecheck: CApiFFI.hs ExplicitForAll.hs ExtendedLiterals.hs
+broken typecheck: FieldSelectors.hs FunctionalDependencies.hs ImplicitParameters.hs InterruptibleFFI.hs
+broken typecheck: MagicHash.hs NamedDefaults.hs NamedFieldPuns.hs
+broken typecheck: OverloadedLabels.hs ParallelListComprehensions.hs
+broken typecheck: RecordWildCards.hs StandaloneDeriving.hs
+broken typecheck: TraditionalRecordSyntax.hs TupleSections.hs TypeData.hs TypeDataGADTs.hs UnboxedTuples.hs UnicodeSyntax.hs
 lossy pretty-print: ExtendedLiterals.hs

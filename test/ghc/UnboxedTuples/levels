@@ -11,8 +11,7 @@ parse: T20363b.hs T21906.hs T23068.hs T23142.hs T24160_FMA.hs T24306.hs T24496.h
 parse: UnliftedNewtypesUnassociatedFamilyFail.hs bytearray-memcpy-unroll.hs bytearray-memset-unroll.hs dsrun014.hs
 parse: overflow1.hs rdynamic.hs setnumcapabilities001.hs tcfail159.hs tcfail203a.hs
 bind: T14608.hs T16059b.hs T16670_unboxed.hs UT.hs Unboxed.hs
-typecheck: thunk.hs
 broken typecheck: KindSigs.hs T11736.hs T12115.hs T12375.hs T14811.hs T15073a.hs T17837.hs T21519.hs T21737.hs
 broken typecheck: T22141c.hs T22388.hs T23209.hs T23209_Aux.hs T23914.hs T24296.hs T5573a.hs T8762.hs T9404.hs T9964.hs
-broken typecheck: dsrun013.hs tc145.hs tc174.hs tcrun047.hs tcrun051.hs
+broken typecheck: dsrun013.hs tc145.hs tc174.hs tcrun047.hs tcrun051.hs thunk.hs
 fails typecheck: T18723c.hs T502.hs

@@ -1,2 +1,3 @@
-parse: FrontendPlugin.hs NondecreasingIndentationLetDo.hs
+default: parse
+typecheck: NondecreasingIndentation.hs mod103.hs
 broken bind: jmp_tbl.hs

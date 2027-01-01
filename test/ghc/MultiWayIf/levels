@@ -1,2 +1,3 @@
 parse: Ppr039.hs
+typecheck: T14773a.hs
 broken bind: T10807.hs

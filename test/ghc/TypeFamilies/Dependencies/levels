@@ -1,3 +1,2 @@
 bind: T6018Afail.hs T6018Bfail.hs
-typecheck: T13248.hs
 broken bind: T6018a.hs

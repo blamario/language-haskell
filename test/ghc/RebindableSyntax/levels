@@ -1,1 +1,2 @@
+default: typecheck
 fails typecheck: rebindable12.hs

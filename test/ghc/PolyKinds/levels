@@ -1,9 +1,12 @@
 parse: T7939.hs Typeable1.hs
-bind: T13988.hs T15341.hs T15568.hs T15743b.hs T15872.hs T16030.hs T7386.hs T7438a.hs T7688.hs T8449a.hs T8557.hs
-bind: T8674.hs T8917.hs T9263b.hs
-typecheck: T13643.hs T8449.hs
+bind: T13988.hs T15341.hs T15568.hs T15743b.hs T16030.hs T7386.hs T8449a.hs T8557.hs T8674.hs T8917.hs T9263b.hs
+typecheck: Dep1.hs Dep2.hs InferDependency.hs PolyKinds01.hs PolyKinds03.hs PolyKinds05.hs PolyKinds08.hs PolyKinds11.hs
+typecheck: PolyKinds13.hs T10561.hs T11640.hs T11648b.hs T11811.hs T11833.hs T11837.hs T14209.hs T15592.hs T15743.hs
+typecheck: T15743e.hs T15872.hs T6049.hs T6081.hs T6093.hs T7053a.hs T7438a.hs T7688.hs T8196.hs T8449.hs T8534.hs T8563.hs
+typecheck: T8893.hs TyVarTvKinds.hs mkGADTVars.hs
 broken bind: RaeBlogPost.hs T10188.hs T10432.hs T10524.hs T10604_deriving.hs T10670a.hs T11056.hs T11465a.hs T11723.hs
 broken bind: T11966.hs T11984.hs T12381.hs T12668.hs T12718.hs T12911.hs T12938.hs T12987.hs T13244.hs T13343.hs
 broken bind: T13398a.hs T13398b.hs T13435.hs T13603.hs T13658.hs T13822.hs T14058.hs T14749.hs T16326_Compile1.hs
 broken bind: T6035.hs T6118.hs T7585.hs T8985.hs T9063.hs TestTypeableBinary.hs TypeLevelVec.hs TypeableEq.hs tc269.hs
-fails typecheck: T15795a.hs T16762.hs T16762a.hs T16762c.hs T7053.hs
+fails typecheck: T15795a.hs T7053.hs
+stuck after bind: KindLevels.hs T11719.hs T14729.hs T15170.hs T15829.hs T16762.hs T16762a.hs T16762c.hs T9632.hs

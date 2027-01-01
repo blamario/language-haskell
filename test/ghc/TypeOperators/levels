@@ -1,4 +1,6 @@
+default: bind
 parse: B.hs T13947.hs
-bind: AnnotationLet.hs B1.hs B2.hs Test19834.hs
+typecheck: T19374a.hs T4239A.hs
 broken bind: T15139.hs T15457.hs tc156.hs tcrun034.hs
+broken typecheck: T2205.hs T6027.hs tc261.hs
 fails typecheck: T19374c.hs

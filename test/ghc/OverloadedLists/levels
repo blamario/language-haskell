@@ -1,1 +1,2 @@
-parse: T17219.hs
+default: parse
+typecheck: T9951.hs

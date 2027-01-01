@@ -5,5 +5,5 @@ broken typecheck: T16356_Compile1.hs T16391a.hs T18986a.hs T19847a.hs T19847b.hs
 broken typecheck: T23510b.hs T23514c.hs T9151.hs TyAppPat_Existential.hs TyAppPat_ExistentialMulti.hs
 broken typecheck: TyAppPat_KindDependency.hs TyAppPat_Mixed.hs TyAppPat_Universal.hs TyAppPat_UniversalMulti1.hs
 broken typecheck: TyAppPat_UniversalMulti2.hs TyAppPat_UniversalMulti3.hs TyAppPat_UniversalNested.hs
-broken typecheck: TyAppPat_Wildcard.hs
+typecheck: TyAppPat_Wildcard.hs
 fails typecheck: T16244.hs T16245.hs T16245a.hs T17594d.hs T18640a.hs T22478d.hs T24604a.hs T7224.hs
